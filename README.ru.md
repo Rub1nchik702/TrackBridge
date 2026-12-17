@@ -2,7 +2,7 @@
 
 # TrackBridge
 
-**Windows · 1.15.0 · автор Rub1nchik**
+**Windows · 1.15.1 · автор Rub1nchik**
 
 [English](README.md) · **Русский**
 

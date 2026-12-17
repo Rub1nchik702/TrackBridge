@@ -267,6 +267,8 @@ impl Api {
         }
         let resp = if let Some(v) = body {
             req.send_json(v)
+        } else if matches!(method, "POST" | "PUT" | "PATCH") {
+            req.set("Content-Length", "0").send_bytes(&[])
         } else {
             req.call()
         }
@@ -469,5 +471,61 @@ impl Api {
             "Chat message not delivered"
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+
+    #[test]
+    fn empty_post_sends_content_length_zero() -> Result<()> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let api = Api::loopback_fixture(listener.local_addr()?.port());
+        let server = std::thread::spawn(move || -> Result<()> {
+            let (mut stream, _) = listener.accept()?;
+            stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+            let mut reader = BufReader::new(&stream);
+            let mut first = String::new();
+            reader.read_line(&mut first)?;
+            ensure!(first.starts_with("POST /spotify/me/player/queue?uri="));
+            let mut has_zero_content_length = false;
+            loop {
+                let mut header = String::new();
+                ensure!(reader.read_line(&mut header)? > 0);
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some((k, v)) = header.split_once(':')
+                    && k.eq_ignore_ascii_case("content-length")
+                    && v.trim() == "0"
+                {
+                    has_zero_content_length = true;
+                }
+            }
+            ensure!(
+                has_zero_content_length,
+                "POST without body must send Content-Length: 0"
+            );
+            write!(
+                stream,
+                "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )?;
+            Ok(())
+        });
+        let mut p = Profile {
+            dir: Default::default(),
+            v: defaults(),
+        };
+        p.v["spotify"] = json!({"access_token": "test", "expires": now() + 3600});
+        api.call(
+            &mut p,
+            true,
+            "POST",
+            "me/player/queue?uri=spotify%3Atrack%3A4uLU6hMCjMI75M1A2tKUQC",
+            None,
+        )?;
+        server.join().unwrap()
     }
 }

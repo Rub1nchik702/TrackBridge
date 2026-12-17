@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.1
+
+- Fixed `HTTP 411 Length Required` errors from Spotify on empty-body `POST` requests (`me/player/queue` and `me/player/next`) by always sending `Content-Length: 0`.
+
 ## 1.15.0
 
 - Added configurable duplicate track protection in Moderation to block and refund tracks that are already playing or waiting in the active queue.
