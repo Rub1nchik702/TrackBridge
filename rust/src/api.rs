@@ -237,6 +237,36 @@ impl Api {
         p.v[key]["expires"] = json!(now() + n(&v, "expires_in"));
         p.save()
     }
+    pub fn call_void(&self, p: &mut Profile, sp: bool, method: &str, path: &str) -> Result<()> {
+        let token = self.access(p, sp)?;
+        let base = if sp {
+            "https://api.spotify.com/v1/"
+        } else {
+            "https://api.twitch.tv/helix/"
+        };
+        let url = match self.fixture_port {
+            Some(port) => format!(
+                "http://127.0.0.1:{port}/{}/{path}",
+                if sp { "spotify" } else { "twitch" }
+            ),
+            None => format!("{base}{path}"),
+        };
+        let mut req = self
+            .http
+            .request(method, &url)
+            .set("Authorization", &format!("Bearer {token}"));
+        if !sp {
+            req = req.set("Client-Id", s(&p.v, "twitchId"))
+        }
+        let resp = if matches!(method, "POST" | "PUT" | "PATCH") {
+            req.set("Content-Length", "0").send_bytes(&[])
+        } else {
+            req.call()
+        }
+        .map_err(|e| parse_api_error(e, false))?;
+        let _ = resp.into_string();
+        Ok(())
+    }
     pub fn call(
         &self,
         p: &mut Profile,
@@ -519,12 +549,48 @@ mod tests {
             v: defaults(),
         };
         p.v["spotify"] = json!({"access_token": "test", "expires": now() + 3600});
-        api.call(
+        api.call_void(
             &mut p,
             true,
             "POST",
             "me/player/queue?uri=spotify%3Atrack%3A4uLU6hMCjMI75M1A2tKUQC",
-            None,
+        )?;
+        server.join().unwrap()
+    }
+
+    #[test]
+    fn call_void_accepts_spotify_non_json_success_body() -> Result<()> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let api = Api::loopback_fixture(listener.local_addr()?.port());
+        let server = std::thread::spawn(move || -> Result<()> {
+            let (mut stream, _) = listener.accept()?;
+            stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+            let mut reader = BufReader::new(&stream);
+            loop {
+                let mut line = String::new();
+                ensure!(reader.read_line(&mut line)? > 0);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let body = "224b6a1234";
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )?;
+            Ok(())
+        });
+        let mut p = Profile {
+            dir: Default::default(),
+            v: defaults(),
+        };
+        p.v["spotify"] = json!({"access_token": "test", "expires": now() + 3600});
+        api.call_void(
+            &mut p,
+            true,
+            "POST",
+            "me/player/queue?uri=spotify%3Atrack%3A4uLU6hMCjMI75M1A2tKUQC",
         )?;
         server.join().unwrap()
     }

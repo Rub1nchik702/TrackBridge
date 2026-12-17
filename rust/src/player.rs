@@ -201,7 +201,7 @@ impl Player {
             self.playing() && !self.latched,
             "Нет доступного трека / No track to skip"
         );
-        match a.call(p, true, "POST", "me/player/next", None) {
+        match a.call_void(p, true, "POST", "me/player/next") {
             Ok(_) => {
                 self.latched = true;
                 Ok(())

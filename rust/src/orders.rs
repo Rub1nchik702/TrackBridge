@@ -440,12 +440,11 @@ pub fn process_with_playing(
                     o["status"] = json!("sending");
                 }
                 p.save()?;
-                let response = a.call(
+                let response = a.call_void(
                     p,
                     true,
                     "POST",
                     &format!("me/player/queue?uri={}", enc(&uri)),
-                    None,
                 );
                 let queued = if let Some(o) = p.order_mut(&broadcaster, &order_id) {
                     o["spotifyRetryAt"] = json!(0);

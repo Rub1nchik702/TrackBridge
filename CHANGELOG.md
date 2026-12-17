@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.2
+
+- Fixed false "Needs review" (`invalid number at line 1 column 2`) errors when Spotify returns `200 OK` with a non-JSON body on `POST me/player/queue` or `POST me/player/next`.
+
 ## 1.15.1
 
 - Fixed `HTTP 411 Length Required` errors from Spotify on empty-body `POST` requests (`me/player/queue` and `me/player/next`) by always sending `Content-Length: 0`.
