@@ -2,7 +2,7 @@
 
 # TrackBridge
 
-**Windows · 1.14.0 · by Rub1nchik**
+**Windows · 1.15.0 · by Rub1nchik**
 
 **English** · [Русский](README.ru.md)
 
@@ -12,13 +12,13 @@ Twitch Channel Points song requests → your Spotify queue. Viewers submit a lin
 
 ![Overview with request readiness](assets/overview-1.14.0-en.png)
 
-## What's new in 1.14.0
+## What's new in 1.15.0
 
-- **Setup wizard** walks through Twitch, Spotify, the Channel Points reward and the final player check.
-- **Request readiness** on Overview shows which connection or setting needs attention and what to do next.
-- **Request review** shows the original link, the reason and any refund countdown. Choose a Spotify track or refund the points from the card.
-- **History search** matches viewer names and track titles as you type. Combine it with a status filter.
-- **Offline demo** lets you practice a successful request, a refund and manual track selection with disposable test orders.
+- **Duplicate track protection** in Moderation automatically rejects and refunds tracks that are already playing or queued.
+- **One-click track selection** shows up to 5 matching Spotify candidates right inside the Request review card for ambiguous YouTube links.
+- **Chat queue announcements** (optional in Settings) notify viewers in Twitch chat when their track is added.
+- **Always-on track metadata & artist search** populate track titles and artists even when moderation rules are off, and history search now matches artist names too.
+- **Clearer error messages & stability** with human-readable Spotify/Twitch errors, a sidebar review badge, exponential backoff for EventSub reconnects, and automatic cleanup of old update staging folders.
 
 ![Setup wizard](assets/wizard-1.14.0-en.png)
 

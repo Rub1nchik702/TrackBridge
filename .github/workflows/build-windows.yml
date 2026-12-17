@@ -25,6 +25,11 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
+      - name: Check formatting and lints
+        shell: powershell
+        run: |
+          cargo fmt --manifest-path rust/Cargo.toml -- --check
+          cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings
       - name: Run Rust tests
         shell: powershell
         run: cargo test --release --locked --manifest-path rust/Cargo.toml

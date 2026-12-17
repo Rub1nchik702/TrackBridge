@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.0
+
+- Added configurable duplicate track protection in Moderation to block and refund tracks that are already playing or waiting in the active queue.
+- Added one-click Spotify candidate selection directly inside the Request review card for unresolved YouTube links (also available in Demo mode).
+- Added optional Twitch chat announcements when a viewer's track is added to the Spotify queue.
+- Always fetch track titles and artists for request history and include artist names in history search.
+- Added human-readable RU/EN messages for Spotify/Twitch API errors (no active device, Premium required, restricted device, expired session).
+- Added a pending-review counter badge in the sidebar, an unsaved-changes indicator in Moderation, and debounced slider saving in Settings.
+- Hardened Twitch EventSub reconnect with exponential backoff and regional reconnect host support, added `.updates` cleanup on startup, cached regexes, and split the UI into modular submodules with CI `rustfmt` and `clippy` checks.
+
 ## 1.14.0
 
 - Added a four-step setup wizard and a readiness card for Twitch, Spotify, the Channel Points reward and the player.
