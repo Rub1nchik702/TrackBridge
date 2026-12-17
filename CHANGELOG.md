@@ -2,7 +2,8 @@
 
 ## 1.15.4
 
-- Store settings and OAuth sessions in `%APPDATA%\TrackBridge` by default so updating or moving `TrackBridge.exe` preserves Twitch/Spotify authorization across versions (automatically migrates existing local `data/settings.bin` on first launch; add an empty `portable.txt` next to `TrackBridge.exe` to force portable `data/` mode).
+- Store settings, OAuth sessions, moderation rules, custom sound, and history in `%APPDATA%\TrackBridge` by default so updating or moving `TrackBridge.exe` preserves everything across versions (automatically migrates existing local `data/settings.bin` on first launch; add an empty `portable.txt` next to `TrackBridge.exe` to force portable `data/` mode).
+- Added a per-user Windows installer (`TrackBridge-1.15.4-setup.exe`, Inno Setup, RU/EN) with Start Menu / Desktop shortcuts that preserves `%APPDATA%\TrackBridge` on upgrades.
 
 ## 1.15.3
 

@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'rust/**'
+      - 'installer/**'
       - 'build.ps1'
       - 'README*.md'
       - 'LICENSE.txt'
@@ -51,6 +52,7 @@ jobs:
           name: TrackBridge-Windows-${{ github.sha }}
           path: |
             dist/TrackBridge-*-win.zip
+            dist/TrackBridge-*-setup.exe
             dist/TrackBridge-SHA256SUMS.txt
             dist/TrackBridge-update.json
           if-no-files-found: error

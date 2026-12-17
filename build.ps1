@@ -23,6 +23,24 @@ $packageFiles = @('TrackBridge.exe','README.md','README.html','LICENSE.txt','THI
 Compress-Archive -LiteralPath $packageFiles -DestinationPath $archive -Force
 $zipHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 $exeHash = (Get-FileHash -LiteralPath (Join-Path $stage 'TrackBridge.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $OutputDirectory 'TrackBridge-SHA256SUMS.txt'),"$zipHash  $archiveName`n$exeHash  TrackBridge.exe`n")
+$sums = "$zipHash  $archiveName`n$exeHash  TrackBridge.exe`n"
+$iss = Join-Path $PSScriptRoot 'installer\TrackBridge.iss'
+$iscc = @(
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($iscc -and (Test-Path $iss)) {
+    & $iscc "/DMyAppVersion=$version" "/DMyStageDir=$stage" $iss
+    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup build failed.' }
+    $setupName = 'TrackBridge-' + $version + '-setup.exe'
+    $setupPath = Join-Path $OutputDirectory $setupName
+    if (Test-Path $setupPath) {
+        $setupHash = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $sums += "$setupHash  $setupName`n"
+        Write-Output ('Installer: ' + $setupPath)
+    }
+}
+[IO.File]::WriteAllText((Join-Path $OutputDirectory 'TrackBridge-SHA256SUMS.txt'),$sums)
 [IO.File]::WriteAllText((Join-Path $OutputDirectory 'TrackBridge-update.json'),([ordered]@{version=$version;archive=$archiveName;sha256=$zipHash} | ConvertTo-Json -Compress))
 Write-Output ('Build: ' + $archive)
