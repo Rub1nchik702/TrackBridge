@@ -289,26 +289,59 @@ fn resolve(a: &Api, p: &mut Profile, raw: &str) -> Result<String> {
     }
     Err(Reject("Трек не найден / No matching track").into())
 }
+fn track_identity(title: &str, artist: &str) -> Option<(String, String)> {
+    let t = norm(title);
+    let a = norm(artist);
+    (!t.is_empty() && !a.is_empty()).then_some((t, a))
+}
+
+fn item_artists(item: &Value) -> String {
+    item["artists"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|v| s(v, "name"))
+        .filter(|v| !v.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn is_duplicate_track(
     p: &Value,
-    current_uri: Option<&str>,
+    current_item: Option<&Value>,
     broadcaster: &str,
     order_id: &str,
     uris: &[&str],
+    identity: Option<&(String, String)>,
 ) -> bool {
-    if let Some(playing) = current_uri
-        && !playing.is_empty()
-        && uris.contains(&playing)
-    {
-        return true;
+    if let Some(item) = current_item {
+        let playing_uri = s(item, "uri");
+        if !playing_uri.is_empty() && uris.contains(&playing_uri) {
+            return true;
+        }
+        if let Some(id) = identity
+            && track_identity(s(item, "name"), &item_artists(item)).as_ref() == Some(id)
+        {
+            return true;
+        }
     }
     p["orders"].as_array().into_iter().flatten().any(|o| {
-        s(o, "broadcaster") == broadcaster
-            && s(o, "id") != order_id
-            && (matches!(s(o, "status"), "pending" | "sending" | "queued")
+        if s(o, "broadcaster") != broadcaster
+            || s(o, "id") == order_id
+            || !(matches!(s(o, "status"), "pending" | "sending" | "queued")
                 || (s(o, "status") == "done" && !b(o, "played")))
-            && !s(o, "uri").is_empty()
-            && uris.contains(&s(o, "uri"))
+        {
+            return false;
+        }
+        if !s(o, "uri").is_empty() && uris.contains(&s(o, "uri")) {
+            return true;
+        }
+        if let Some(id) = identity
+            && track_identity(s(o, "trackTitle"), s(o, "trackArtist")).as_ref() == Some(id)
+        {
+            return true;
+        }
+        false
     })
 }
 fn policy(p: &Value, t: &Value, uri: &str) -> Result<()> {
@@ -346,7 +379,7 @@ fn policy(p: &Value, t: &Value, uri: &str) -> Result<()> {
     }
     Ok(())
 }
-fn prepare(a: &Api, p: &mut Profile, i: usize, current_uri: Option<&str>) -> Result<String> {
+fn prepare(a: &Api, p: &mut Profile, i: usize, current_item: Option<&Value>) -> Result<String> {
     let (broadcaster, order_id, existing_uri, raw_input) = {
         let o = &p.v["orders"][i];
         (
@@ -363,7 +396,14 @@ fn prepare(a: &Api, p: &mut Profile, i: usize, current_uri: Option<&str>) -> Res
     };
     p.v["orders"][i]["uri"] = json!(uri);
     if b(&p.v, "blockDuplicates")
-        && is_duplicate_track(&p.v, current_uri, &broadcaster, &order_id, &[uri.as_str()])
+        && is_duplicate_track(
+            &p.v,
+            current_item,
+            &broadcaster,
+            &order_id,
+            &[uri.as_str()],
+            None,
+        )
     {
         return Err(Reject(
             "Трек уже в очереди или играет сейчас / Track is already queued or playing",
@@ -386,23 +426,26 @@ fn prepare(a: &Api, p: &mut Profile, i: usize, current_uri: Option<&str>) -> Res
                     );
                     policy(&p.v, &t, &uri)?;
                 }
+                let artist_str = item_artists(&t);
                 if b(&p.v, "blockDuplicates") {
                     let uris = [uri.as_str(), s(&t, "uri"), s(&t["linked_from"], "uri")];
-                    if is_duplicate_track(&p.v, current_uri, &broadcaster, &order_id, &uris) {
+                    let identity = track_identity(s(&t, "name"), &artist_str);
+                    if is_duplicate_track(
+                        &p.v,
+                        current_item,
+                        &broadcaster,
+                        &order_id,
+                        &uris,
+                        identity.as_ref(),
+                    ) {
                         return Err(Reject("Трек уже в очереди или играет сейчас / Track is already queued or playing").into());
                     }
                 }
                 if t["name"].is_string() {
                     p.v["orders"][i]["trackTitle"] = t["name"].clone();
                 }
-                if let Some(artists) = t["artists"].as_array() {
-                    p.v["orders"][i]["trackArtist"] = json!(
-                        artists
-                            .iter()
-                            .map(|v| s(v, "name"))
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    );
+                if !artist_str.is_empty() {
+                    p.v["orders"][i]["trackArtist"] = json!(artist_str);
                 }
             }
             Err(e) if moderation_active || status(&e) == 429 => return Err(e),
@@ -418,7 +461,7 @@ pub fn process_with_playing(
     a: &Api,
     p: &mut Profile,
     i: usize,
-    current_uri: Option<&str>,
+    current_item: Option<&Value>,
 ) -> Result<Option<String>> {
     let (broadcaster, order_id) = {
         let o = p.v["orders"]
@@ -433,7 +476,7 @@ pub fn process_with_playing(
         let idx = p
             .order_index(&broadcaster, &order_id)
             .context("Order unavailable")?;
-        match prepare(a, p, idx, current_uri) {
+        match prepare(a, p, idx, current_item) {
             Ok(uri) => {
                 a.access(p, true)?;
                 if let Some(o) = p.order_mut(&broadcaster, &order_id) {
@@ -793,18 +836,65 @@ mod history_audit {
     fn duplicate_track_detection_respects_playing_and_active_queue() {
         let uri = "spotify:track:6nxwpI2PRJSgDwSxOl0n8e";
         let other = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
+        let alt_uri = "spotify:track:3qWjq3rURGmsWEfIpAo6IP";
         let prefs = json!({
             "orders": [
                 {"id": "1", "broadcaster": "chan", "status": "done", "played": true, "uri": uri},
-                {"id": "2", "broadcaster": "chan", "status": "done", "played": false, "uri": other},
+                {"id": "2", "broadcaster": "chan", "status": "done", "played": false, "uri": other, "trackTitle": "Сладко", "trackArtist": "SEREBRO"},
                 {"id": "3", "broadcaster": "chan", "status": "canceled", "uri": uri},
                 {"id": "4", "broadcaster": "other-chan", "status": "queued", "uri": uri}
             ]
         });
-        assert!(!is_duplicate_track(&prefs, None, "chan", "new", &[uri]));
-        assert!(is_duplicate_track(&prefs, Some(uri), "chan", "new", &[uri]));
-        assert!(is_duplicate_track(&prefs, None, "chan", "new", &[other]));
-        assert!(!is_duplicate_track(&prefs, None, "chan", "2", &[other]));
+        let playing = json!({"uri": uri, "name": "СЛАДКО", "artists": [{"name": "SEREBRO"}]});
+        let identity = track_identity("Сладко", "Serebro");
+        assert!(!is_duplicate_track(
+            &prefs,
+            None,
+            "chan",
+            "new",
+            &[uri],
+            None
+        ));
+        assert!(is_duplicate_track(
+            &prefs,
+            Some(&playing),
+            "chan",
+            "new",
+            &[uri],
+            None
+        ));
+        assert!(is_duplicate_track(
+            &prefs,
+            Some(&playing),
+            "chan",
+            "new",
+            &[alt_uri],
+            identity.as_ref()
+        ));
+        assert!(is_duplicate_track(
+            &prefs,
+            None,
+            "chan",
+            "new",
+            &[alt_uri],
+            identity.as_ref()
+        ));
+        assert!(is_duplicate_track(
+            &prefs,
+            None,
+            "chan",
+            "new",
+            &[other],
+            None
+        ));
+        assert!(!is_duplicate_track(
+            &prefs,
+            None,
+            "chan",
+            "2",
+            &[other],
+            None
+        ));
     }
 
     #[test]

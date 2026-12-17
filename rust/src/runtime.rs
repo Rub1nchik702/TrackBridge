@@ -661,8 +661,8 @@ impl Engine {
         Ok(())
     }
     fn process_due(&mut self, index: usize) -> Result<()> {
-        let playing = (!self.player.uri().is_empty()).then(|| self.player.uri().to_owned());
-        match orders::process_with_playing(&self.a, &mut self.p, index, playing.as_deref()) {
+        let playing = (!self.player.uri().is_empty()).then(|| self.player.data["item"].clone());
+        match orders::process_with_playing(&self.a, &mut self.p, index, playing.as_ref()) {
             Ok(Some(warning)) => self.log(warning),
             Ok(None) => (),
             Err(e) => {
@@ -710,10 +710,6 @@ impl Engine {
             }
             changed = true
         }
-        if let Some(i) = self.p.next(t) {
-            self.process_due(i)?;
-            changed = true
-        }
         if t >= self.next_player {
             self.next_player = t + 3;
             let result = self
@@ -724,6 +720,10 @@ impl Engine {
                 self.log(describe(&error))
             }
             changed = true;
+        }
+        if let Some(i) = self.p.next(t) {
+            self.process_due(i)?;
+            changed = true
         }
         if t >= self.next_count {
             self.next_count = t + 30;

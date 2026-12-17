@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.3
+
+- Refresh current Spotify playback before processing pending orders on startup, and match duplicate tracks by normalized title + artist in addition to URI (catches album vs. single releases of the same song).
+
 ## 1.15.2
 
 - Fixed false "Needs review" (`invalid number at line 1 column 2`) errors when Spotify returns `200 OK` with a non-JSON body on `POST me/player/queue` or `POST me/player/next`.
