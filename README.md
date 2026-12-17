@@ -2,7 +2,7 @@
 
 # TrackBridge
 
-**Windows · 1.15.3 · by Rub1nchik**
+**Windows · 1.15.4 · by Rub1nchik**
 
 **English** · [Русский](README.ru.md)
 
@@ -49,7 +49,7 @@ Check request rows, then click **Hide selected** to hide them from the list. Thi
 
 ## Updates
 
-Keep the `data` folder when updating manually; it contains your settings and account access. Do not share it. Automatic updates verify the publisher signature and SHA-256.
+Settings and account access are stored in `%APPDATA%\TrackBridge` so replacing or moving `TrackBridge.exe` keeps your Twitch/Spotify sign-in across updates (an existing local `data` folder is migrated automatically; place an empty `portable.txt` next to `TrackBridge.exe` for portable mode). Do not share your profile data. Automatic updates verify the publisher signature and SHA-256.
 
 
 ## Source, rights and support

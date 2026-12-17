@@ -84,7 +84,7 @@ fn run() -> Result<()> {
     let dir = if preview {
         std::env::temp_dir().join(format!("TrackBridge-preview-{:x}", rand::random::<u128>()))
     } else {
-        root.join("data")
+        profile::data_dir(&root)
     };
     let mut p = profile::Profile::open(dir.clone())?;
     if preview && let Some(language @ ("en" | "ru")) = option("--preview-language") {

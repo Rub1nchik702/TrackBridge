@@ -202,6 +202,30 @@ impl ViewerQuota {
     }
 }
 
+pub fn data_dir_with_base(root: &Path, shared_base: Option<PathBuf>) -> PathBuf {
+    let local = root.join("data");
+    if root.join("portable.txt").exists() {
+        return local;
+    }
+    let Some(base) = shared_base else {
+        return local;
+    };
+    let shared = base.join("TrackBridge");
+    if !shared.join("settings.bin").exists() && local.join("settings.bin").exists() {
+        let _ = fs::create_dir_all(&shared);
+        let _ = fs::copy(local.join("settings.bin"), shared.join("settings.bin"));
+        let wav = local.join("request-notification.wav");
+        if wav.exists() {
+            let _ = fs::copy(wav, shared.join("request-notification.wav"));
+        }
+    }
+    shared
+}
+
+pub fn data_dir(root: &Path) -> PathBuf {
+    data_dir_with_base(root, std::env::var_os("APPDATA").map(PathBuf::from))
+}
+
 pub struct Profile {
     pub dir: PathBuf,
     pub v: Value,
@@ -531,6 +555,28 @@ mod tests {
         );
         std::fs::remove_file(dir.join("settings.bin"))?;
         std::fs::remove_dir(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn data_dir_uses_shared_appdata_migrates_local_and_respects_portable() -> Result<()> {
+        let base = std::env::temp_dir().join(format!("tb-datadir-{:x}", rand::random::<u128>()));
+        let app_dir = base.join("app");
+        let appdata = base.join("appdata");
+        fs::create_dir_all(app_dir.join("data"))?;
+        fs::write(app_dir.join("data").join("settings.bin"), b"fixture")?;
+
+        let resolved = data_dir_with_base(&app_dir, Some(appdata.clone()));
+        assert_eq!(resolved, appdata.join("TrackBridge"));
+        assert_eq!(fs::read(resolved.join("settings.bin"))?, b"fixture");
+
+        fs::write(app_dir.join("portable.txt"), b"")?;
+        assert_eq!(
+            data_dir_with_base(&app_dir, Some(appdata.clone())),
+            app_dir.join("data")
+        );
+
+        fs::remove_dir_all(&base)?;
         Ok(())
     }
 }

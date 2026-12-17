@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.4
+
+- Store settings and OAuth sessions in `%APPDATA%\TrackBridge` by default so updating or moving `TrackBridge.exe` preserves Twitch/Spotify authorization across versions (automatically migrates existing local `data/settings.bin` on first launch; add an empty `portable.txt` next to `TrackBridge.exe` to force portable `data/` mode).
+
 ## 1.15.3
 
 - Refresh current Spotify playback before processing pending orders on startup, and match duplicate tracks by normalized title + artist in addition to URI (catches album vs. single releases of the same song).
