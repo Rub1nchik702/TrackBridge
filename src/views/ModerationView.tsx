@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { tauriApi } from '../lib/tauri';
 import { useApp } from '../store/appStore';
@@ -11,6 +11,39 @@ interface ModDraft {
   viewerWindowMinutes: number;
   blockedTracksText: string;
   blockedArtistsText: string;
+}
+
+const MOD_FIELDS: (keyof ModDraft)[] = [
+  'blockDuplicates',
+  'blockExplicit',
+  'maxTrackMinutes',
+  'viewerTrackLimit',
+  'viewerWindowMinutes',
+  'blockedTracksText',
+  'blockedArtistsText',
+];
+
+function fieldEquals(
+  key: keyof ModDraft,
+  a: ModDraft[keyof ModDraft],
+  b: ModDraft[keyof ModDraft]
+): boolean {
+  if (key === 'blockedTracksText' || key === 'blockedArtistsText') {
+    return String(a).trim() === String(b).trim();
+  }
+  return a === b;
+}
+
+function normalizeDraft(value: ModDraft): ModDraft {
+  return {
+    blockDuplicates: value.blockDuplicates,
+    blockExplicit: value.blockExplicit,
+    maxTrackMinutes: Math.max(0, Math.min(1440, Math.floor(value.maxTrackMinutes || 0))),
+    viewerTrackLimit: Math.max(1, Math.min(100, Math.floor(value.viewerTrackLimit || 1))),
+    viewerWindowMinutes: Math.max(1, Math.min(1440, Math.floor(value.viewerWindowMinutes || 1))),
+    blockedTracksText: value.blockedTracksText.trim(),
+    blockedArtistsText: value.blockedArtistsText.trim(),
+  };
 }
 
 function countNonEmptyLines(text: string): number {
@@ -45,40 +78,88 @@ export const ModerationView: React.FC = () => {
     ]
   );
 
-  const [draft, setDraft] = useState<ModDraft>(backendDraft);
+  const [edits, setEdits] = useState<Partial<ModDraft>>({});
   const [saving, setSaving] = useState(false);
+  const prevBackendRef = useRef<ModDraft>(backendDraft);
+
+  const draft = useMemo<ModDraft>(
+    () => ({
+      ...backendDraft,
+      ...edits,
+    }),
+    [backendDraft, edits]
+  );
 
   const isDirty = useMemo(
     () =>
-      draft.blockDuplicates !== backendDraft.blockDuplicates ||
-      draft.blockExplicit !== backendDraft.blockExplicit ||
-      draft.maxTrackMinutes !== backendDraft.maxTrackMinutes ||
-      draft.viewerTrackLimit !== backendDraft.viewerTrackLimit ||
-      draft.viewerWindowMinutes !== backendDraft.viewerWindowMinutes ||
-      draft.blockedTracksText.trim() !== backendDraft.blockedTracksText.trim() ||
-      draft.blockedArtistsText.trim() !== backendDraft.blockedArtistsText.trim(),
-    [draft, backendDraft]
+      (Object.keys(edits) as (keyof ModDraft)[]).some((key) => {
+        const edited = edits[key];
+        return edited !== undefined && !fieldEquals(key, edited, backendDraft[key]);
+      }),
+    [edits, backendDraft]
   );
 
-  // Sync draft when backend changes and user has no unsaved edits
+  // Drop stale overrides that were not meaningfully dirty relative to the previous backend snapshot
   useEffect(() => {
-    if (!isDirty) {
-      setDraft(backendDraft);
-    }
-  }, [backendDraft, isDirty]);
+    const prevBackend = prevBackendRef.current;
+    prevBackendRef.current = backendDraft;
+
+    setEdits((prev) => {
+      let changed = false;
+      const next: Partial<ModDraft> = { ...prev };
+      for (const key of MOD_FIELDS) {
+        if (!(key in next) || next[key] === undefined) continue;
+        const val = next[key]!;
+        const backendChanged = !fieldEquals(key, backendDraft[key], prevBackend[key]);
+        if (
+          (backendChanged && fieldEquals(key, val, prevBackend[key])) ||
+          val === backendDraft[key]
+        ) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [backendDraft]);
+
+  const updateField = <K extends keyof ModDraft>(key: K, value: ModDraft[K]) => {
+    setEdits((prev) => {
+      if (value === backendDraft[key]) {
+        if (!(key in prev)) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      return { ...prev, [key]: value };
+    });
+  };
 
   const handleSave = async () => {
     if (locked || saving) return;
     setSaving(true);
+    const editSnapshot = edits;
+    const payload = normalizeDraft(draft);
     try {
       await tauriApi.setPrefs({
-        blockDuplicates: draft.blockDuplicates,
-        blockExplicit: draft.blockExplicit,
-        maxTrackMinutes: Math.max(0, Math.min(1440, Math.floor(draft.maxTrackMinutes || 0))),
-        viewerTrackLimit: Math.max(1, Math.min(100, Math.floor(draft.viewerTrackLimit || 1))),
-        viewerWindowMinutes: Math.max(1, Math.min(1440, Math.floor(draft.viewerWindowMinutes || 1))),
-        blockedTracks: draft.blockedTracksText,
-        blockedArtists: draft.blockedArtistsText,
+        blockDuplicates: payload.blockDuplicates,
+        blockExplicit: payload.blockExplicit,
+        maxTrackMinutes: payload.maxTrackMinutes,
+        viewerTrackLimit: payload.viewerTrackLimit,
+        viewerWindowMinutes: payload.viewerWindowMinutes,
+        blockedTracks: payload.blockedTracksText,
+        blockedArtists: payload.blockedArtistsText,
+      });
+      setEdits((prev) => {
+        let changed = false;
+        const next: Partial<ModDraft> = { ...prev };
+        for (const key of MOD_FIELDS) {
+          if (key in editSnapshot && prev[key] === editSnapshot[key]) {
+            delete next[key];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
       });
       pushToast(t.moderation.savedToast, 'success');
     } catch (err) {
@@ -89,7 +170,7 @@ export const ModerationView: React.FC = () => {
   };
 
   const handleDiscard = () => {
-    setDraft(backendDraft);
+    setEdits({});
   };
 
   const handleStopToEdit = async () => {
@@ -194,7 +275,7 @@ export const ModerationView: React.FC = () => {
               checked={draft.blockDuplicates}
               disabled={locked}
               ariaLabel={t.moderation.blockDuplicates}
-              onChange={(v) => setDraft((prev) => ({ ...prev, blockDuplicates: v }))}
+              onChange={(v) => updateField('blockDuplicates', v)}
             />
           </div>
 
@@ -209,7 +290,7 @@ export const ModerationView: React.FC = () => {
               checked={draft.blockExplicit}
               disabled={locked}
               ariaLabel={t.moderation.blockExplicit}
-              onChange={(v) => setDraft((prev) => ({ ...prev, blockExplicit: v }))}
+              onChange={(v) => updateField('blockExplicit', v)}
             />
           </div>
 
@@ -228,10 +309,10 @@ export const ModerationView: React.FC = () => {
                 disabled={locked}
                 value={draft.maxTrackMinutes}
                 onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    maxTrackMinutes: Math.max(0, Math.min(1440, Number(e.target.value) || 0)),
-                  }))
+                  updateField(
+                    'maxTrackMinutes',
+                    Math.max(0, Math.min(1440, Number(e.target.value) || 0))
+                  )
                 }
                 className="tb-input tb-mono h-8 w-[76px] text-center text-[12.5px]"
               />
@@ -254,10 +335,10 @@ export const ModerationView: React.FC = () => {
                 disabled={locked}
                 value={draft.viewerTrackLimit}
                 onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    viewerTrackLimit: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
-                  }))
+                  updateField(
+                    'viewerTrackLimit',
+                    Math.max(1, Math.min(100, Number(e.target.value) || 1))
+                  )
                 }
                 className="tb-input tb-mono h-8 w-[60px] text-center text-[12.5px]"
               />
@@ -269,10 +350,10 @@ export const ModerationView: React.FC = () => {
                 disabled={locked}
                 value={draft.viewerWindowMinutes}
                 onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    viewerWindowMinutes: Math.max(1, Math.min(1440, Number(e.target.value) || 1)),
-                  }))
+                  updateField(
+                    'viewerWindowMinutes',
+                    Math.max(1, Math.min(1440, Number(e.target.value) || 1))
+                  )
                 }
                 className="tb-input tb-mono h-8 w-[68px] text-center text-[12.5px]"
               />
@@ -304,7 +385,7 @@ export const ModerationView: React.FC = () => {
               id="tb-blocked-tracks"
               disabled={locked}
               value={draft.blockedTracksText}
-              onChange={(e) => setDraft((prev) => ({ ...prev, blockedTracksText: e.target.value }))}
+              onChange={(e) => updateField('blockedTracksText', e.target.value)}
               placeholder={t.moderation.blockedTracksPlaceholder}
               className="tb-input tb-scroll flex-1 min-h-0 resize-none p-2.5 text-[12px] leading-relaxed"
             />
@@ -323,9 +404,7 @@ export const ModerationView: React.FC = () => {
               id="tb-blocked-artists"
               disabled={locked}
               value={draft.blockedArtistsText}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, blockedArtistsText: e.target.value }))
-              }
+              onChange={(e) => updateField('blockedArtistsText', e.target.value)}
               placeholder={t.moderation.blockedArtistsPlaceholder}
               className="tb-input tb-scroll flex-1 min-h-0 resize-none p-2.5 text-[12px] leading-relaxed"
             />

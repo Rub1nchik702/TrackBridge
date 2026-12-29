@@ -209,13 +209,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const setup = async () => {
       const register = async <T,>(event: string, fn: (payload: T) => void) => {
-        const unlisten = await listenEvent<T>(event, (p) => {
-          if (active) fn(p);
-        });
-        if (!active) {
-          unlisten();
-        } else {
-          unlisteners.push(unlisten);
+        try {
+          const unlisten = await listenEvent<T>(event, (p) => {
+            if (active) fn(p);
+          });
+          if (!active) {
+            unlisten();
+          } else {
+            unlisteners.push(unlisten);
+          }
+        } catch (err) {
+          if (active) {
+            pushToast(`Failed to subscribe to ${event}: ${String(err)}`, 'danger');
+          }
         }
       };
 

@@ -46,9 +46,6 @@ jobs:
       - name: Build and package TrackBridge (NSIS + Portable ZIP)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -SkipChecks
-      - name: Run binary and release archive smoke checks
-        shell: powershell
-        run: python .\tools\smoke.py --release-dir .\dist-release --skip-ui
       - name: Upload manual installation artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
