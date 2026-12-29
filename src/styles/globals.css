@@ -1,0 +1,410 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background-color: var(--bg-room);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    line-height: 1.42;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Strict desktop chrome discipline: prevent accidental text selection on UI controls */
+  button,
+  nav,
+  header,
+  [role='button'],
+  [role='switch'],
+  [role='tab'],
+  .no-select {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: var(--text-primary);
+  }
+
+  /* Dark native option list for WebView2 */
+  select option {
+    background-color: var(--bg-stage);
+    color: var(--text-primary);
+  }
+}
+
+/* Tabular mono strictly for timecodes, durations, ETAs, vote ratios, and log lines */
+.tb-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Luminance-capped dynamic cover aura (clamped <= 22% L + dark veil) */
+.tb-cover-aura {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 310px;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 64% 92% at 26% 6%, var(--cover-aura) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 85% at 74% 14%, var(--cover-aura-2) 0%, transparent 70%);
+  opacity: 0.78;
+  transition: opacity var(--dur-aura) var(--ease-out);
+}
+
+.tb-cover-aura::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(14, 13, 17, 0.28) 0%,
+    rgba(14, 13, 17, 0.8) 74%,
+    var(--bg-room) 100%
+  );
+}
+
+/* Smoked glass panels */
+.tb-glass {
+  background: var(--bg-glass);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.tb-glass-heavy {
+  background: var(--bg-glass-heavy);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+
+/* Sleek dark scrollbar for internal list overflow ONLY */
+.tb-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(246, 243, 238, 0.16) transparent;
+}
+
+.tb-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.tb-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tb-scroll::-webkit-scrollbar-thumb {
+  background: rgba(246, 243, 238, 0.16);
+  border-radius: 9999px;
+}
+
+.tb-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(246, 243, 238, 0.28);
+}
+
+/* Custom dark-styled checkbox (replaces default white Windows WebView2 checkbox) */
+.tb-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid var(--checkbox-border);
+  background-color: var(--checkbox-bg);
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.tb-checkbox::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  transform: scale(0);
+  background-color: var(--on-accent);
+  clip-path: polygon(14% 48%, 0 62%, 38% 100%, 100% 18%, 85% 4%, 38% 70%);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.tb-checkbox:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.tb-checkbox:checked::before {
+  transform: scale(1);
+}
+
+.tb-checkbox:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tb-checkbox:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Custom dark range slider */
+.tb-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(246, 243, 238, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+
+.tb-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--on-accent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.tb-slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Standard buttons with exact property transitions (never transition: all) */
+.tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-veil);
+  background-color: var(--btn-bg);
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform 110ms var(--ease-out);
+}
+
+.tb-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tb-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tb-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tb-btn-primary {
+  background-color: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--on-accent);
+}
+
+.tb-btn-danger {
+  background-color: var(--btn-danger-bg);
+  border-color: var(--state-danger-border);
+  color: var(--state-danger);
+}
+
+.tb-btn-warn {
+  background-color: var(--state-warn-soft);
+  border-color: var(--state-warn-border);
+  color: var(--state-warn);
+}
+
+/* Standard inputs */
+.tb-input {
+  border-radius: var(--radius-input);
+  border: 1px solid rgba(246, 243, 238, 0.14);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.tb-input::placeholder {
+  color: var(--text-subtle);
+}
+
+.tb-input:focus {
+  border-color: var(--accent);
+}
+
+.tb-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Modal entrance (scale 0.96 -> 1, opacity 0 -> 1 — never scale(0)) */
+.tb-modal-card {
+  animation: tb-modal-in var(--dur-modal) var(--ease-out) both;
+}
+
+@keyframes tb-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Status Mini-Popover (trigger-anchored top-left) */
+.tb-popover {
+  transform-origin: top left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px) scale(0.97);
+  transition:
+    opacity var(--dur-ui) var(--ease-out),
+    transform var(--dur-ui) var(--ease-out),
+    visibility var(--dur-ui) step-end;
+}
+
+.tb-status-anchor[data-open='true'] .tb-popover,
+.tb-status-anchor:focus-within .tb-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--dur-ui) var(--ease-out),
+    transform var(--dur-ui) var(--ease-out),
+    visibility 0ms;
+}
+
+/* Hover gating: only apply hover highlights on fine-pointer devices */
+@media (hover: hover) and (pointer: fine) {
+  .tb-status-anchor:hover .tb-popover {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity var(--dur-ui) var(--ease-out),
+      transform var(--dur-ui) var(--ease-out),
+      visibility 0ms;
+  }
+
+  .tb-btn:hover:not(:disabled):not(.tb-btn-primary):not(.tb-btn-danger):not(.tb-btn-warn) {
+    background-color: var(--btn-bg-hover);
+    border-color: rgba(246, 243, 238, 0.18);
+  }
+
+  .tb-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
+
+  .tb-btn-danger:hover:not(:disabled) {
+    background-color: var(--btn-danger-bg-hover);
+  }
+
+  .tb-btn-warn:hover:not(:disabled) {
+    background-color: rgba(246, 176, 73, 0.22);
+  }
+
+  .tb-cand-card:hover {
+    border-color: rgba(34, 211, 111, 0.52);
+    background-color: var(--bg-raised-hover);
+  }
+
+  .tb-queue-row:hover {
+    background-color: rgba(246, 243, 238, 0.04);
+  }
+
+  .tb-win-btn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+  }
+
+  .tb-win-btn-close:hover {
+    background-color: var(--tb-win-close);
+    color: #ffffff;
+  }
+
+  .tb-checkbox:hover:not(:disabled):not(:checked) {
+    border-color: rgba(246, 243, 238, 0.45);
+  }
+}
+
+/* 2-line clamp utility */
+.tb-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Reduced motion: gentler opacity-only transitions, zero movement */
+@media (prefers-reduced-motion: reduce) {
+  .tb-modal-card {
+    animation-name: tb-fade-only;
+    animation-duration: 140ms;
+  }
+
+  .tb-popover {
+    transform: none !important;
+    transition: opacity 120ms ease-out, visibility 120ms step-end;
+  }
+
+  .tb-btn,
+  .tb-checkbox,
+  .tb-checkbox::before,
+  .tb-cover-aura {
+    transition: none;
+  }
+
+  .tb-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@keyframes tb-fade-only {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

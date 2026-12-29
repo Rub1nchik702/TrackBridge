@@ -1,25 +1,24 @@
-# Local user data and private build material
-/data/
-**/data/
-/.updates/
-**/.updates/
-/work/
-/dist/
-/bin/
-/obj/
-/.vs/
-*.dpapi
-*.pfx
-*.p12
-*.pem
-*.key
-*.bin
-*.exe
-*.zip
-*.sig
-.env*
-*private*
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-release/
+src-tauri/target/
+src-tauri/gen/
+
+# Local toolchains, user data & test artifacts
+.rust-tools/
+data/
+portable.txt
 self-test.txt
-ui-preview.png
-ui-settings-preview.png
-/rust/target/
+*.log
+*.bak.exe
+/TrackBridge.exe
+/TrackBridge.old-*.exe
+/WebView2Loader.dll
+/unins000.*
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,100 @@
+/* ==========================================================================
+   TrackBridge Design System — Three-Layer CSS Tokens
+   Primitive -> Semantic -> Component
+   Palette: Deep Nocturnal Plum-Charcoal + Warm Studio Ivory + Broadcast Emerald
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     LAYER 1: PRIMITIVE TOKENS
+     ------------------------------------------------------------------------ */
+  --tb-plum-950: #0e0d11;
+  --tb-plum-900: #16151b;
+  --tb-plum-800: #211f28;
+  --tb-plum-700: #2a2733;
+  --tb-plum-600: #322f3d;
+
+  --tb-ivory-50: #f6f3ee;
+  --tb-silver-300: #aba5b4;
+  --tb-silver-500: #746e7f;
+
+  --tb-emerald-500: #22d36f;
+  --tb-emerald-950: #081810;
+  --tb-gold-400: #f6b049;
+  --tb-rose-400: #f47285;
+  --tb-win-close: #c42b1c;
+
+  /* Typography Primitives */
+  --tb-font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --tb-font-mono: 'PT Mono', Consolas, 'Courier New', monospace;
+
+  /* Motion Primitives (Emil Kowalski discipline) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-fast: 130ms;
+  --dur-ui: 165ms;
+  --dur-modal: 200ms;
+  --dur-aura: 280ms;
+
+  /* ------------------------------------------------------------------------
+     LAYER 2: SEMANTIC TOKENS
+     ------------------------------------------------------------------------ */
+  --bg-room: var(--tb-plum-950);
+  --bg-stage: var(--tb-plum-900);
+  --bg-raised: var(--tb-plum-800);
+  --bg-raised-hover: var(--tb-plum-700);
+  --bg-glass: rgba(22, 21, 27, 0.82);
+  --bg-glass-heavy: rgba(22, 21, 27, 0.96);
+  --bg-input: rgba(14, 13, 17, 0.68);
+  --bg-backdrop: rgba(8, 7, 11, 0.72);
+
+  --border-veil: rgba(246, 243, 238, 0.1);
+  --border-subtle: rgba(246, 243, 238, 0.06);
+  --border-strong: var(--tb-plum-600);
+
+  --text-primary: var(--tb-ivory-50);
+  --text-muted: var(--tb-silver-300);
+  --text-subtle: var(--tb-silver-500);
+
+  --accent: var(--tb-emerald-500);
+  --accent-soft: rgba(34, 211, 111, 0.13);
+  --accent-border: rgba(34, 211, 111, 0.36);
+  --on-accent: var(--tb-emerald-950);
+
+  --state-warn: var(--tb-gold-400);
+  --state-warn-soft: rgba(246, 176, 73, 0.14);
+  --state-warn-border: rgba(246, 176, 73, 0.38);
+
+  --state-danger: var(--tb-rose-400);
+  --state-danger-soft: rgba(244, 114, 133, 0.14);
+  --state-danger-border: rgba(244, 114, 133, 0.42);
+
+  --font-ui: var(--tb-font-sans);
+  --font-mono: var(--tb-font-mono);
+
+  /* ------------------------------------------------------------------------
+     LAYER 3: COMPONENT TOKENS
+     ------------------------------------------------------------------------ */
+  --titlebar-h: 44px;
+  --shell-pad-x: clamp(14px, 1.8vw, 22px);
+  --shell-pad-y: clamp(10px, 1.4vh, 14px);
+  --band-gap: clamp(9px, 1.3vh, 13px);
+
+  --radius-card: 14px;
+  --radius-tile: 11px;
+  --radius-input: 9px;
+  --radius-pill: 9999px;
+
+  --btn-bg: rgba(246, 243, 238, 0.07);
+  --btn-bg-hover: rgba(246, 243, 238, 0.13);
+  --btn-primary-bg: var(--accent);
+  --btn-danger-bg: rgba(244, 114, 133, 0.12);
+  --btn-danger-bg-hover: rgba(244, 114, 133, 0.22);
+
+  --checkbox-bg: rgba(14, 13, 17, 0.72);
+  --checkbox-border: rgba(246, 243, 238, 0.26);
+
+  /* Default luminance-capped cover aura (L <= 22%) */
+  --cover-aura: rgba(54, 34, 86, 0.85);
+  --cover-aura-2: rgba(84, 34, 68, 0.55);
+}

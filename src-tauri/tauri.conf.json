@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TrackBridge",
+  "version": "1.16.0",
+  "identifier": "io.github.rub1nchik702.trackbridge",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "TrackBridge",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 1020,
+        "minHeight": 700,
+        "decorations": false,
+        "resizable": true,
+        "center": true,
+        "backgroundColor": "#0E0D11"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https://i.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": ["WebView2Loader.dll"],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}

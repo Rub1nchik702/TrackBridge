@@ -3,8 +3,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'rust/**'
-      - 'installer/**'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'public/**'
+      - 'tools/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'index.html'
       - 'build.ps1'
       - 'README*.md'
       - 'LICENSE.txt'
@@ -22,38 +27,35 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
     steps:
-      - name: Checkout published source
+      - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
-      - name: Check formatting and lints
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install frontend dependencies
         shell: powershell
-        run: |
-          cargo fmt --manifest-path rust/Cargo.toml -- --check
-          cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings
-      - name: Run Rust tests
+        run: npm ci
+      - name: Run compiler, lint, and unit test gate
         shell: powershell
-        run: cargo test --release --locked --manifest-path rust/Cargo.toml
-      - name: Compile and package Windows application
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check.ps1
+      - name: Build and package TrackBridge (NSIS + Portable ZIP)
         shell: powershell
-        run: .\build.ps1
-      - name: Test packaged application
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -SkipChecks
+      - name: Run binary and release archive smoke checks
         shell: powershell
-        run: |
-          $archive = Get-Item dist/TrackBridge-*-win.zip
-          $testDir = Join-Path $env:RUNNER_TEMP 'TrackBridge-package-test'
-          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $testDir
-          $run = Start-Process -FilePath (Join-Path $testDir 'TrackBridge.exe') -ArgumentList '--self-test' -Wait -PassThru -WindowStyle Hidden
-          if ($run.ExitCode -ne 0) { throw 'Packaged application failed its self-test.' }
-          Get-Content (Join-Path $testDir 'self-test.txt')
-      - name: Upload manual-install build
+        run: python .\tools\smoke.py --release-dir .\dist-release --skip-ui
+      - name: Upload release artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TrackBridge-Windows-${{ github.sha }}
           path: |
-            dist/TrackBridge-*-win.zip
-            dist/TrackBridge-*-setup.exe
-            dist/TrackBridge-SHA256SUMS.txt
-            dist/TrackBridge-update.json
+            dist-release/TrackBridge-*-setup.exe
+            dist-release/TrackBridge-*-win.zip
+            dist-release/TrackBridge-SHA256SUMS.txt
+            dist-release/TrackBridge-update.json
           if-no-files-found: error
           retention-days: 30

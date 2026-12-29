@@ -1,9 +1,18 @@
 # Changelog
 
+## 1.16.0
+
+- **Complete UI redesign (Stage Glass Top-Bar) on Tauri v2 + React 19 + TypeScript + Tailwind CSS**, keeping the battle-tested Rust backend intact.
+- **Frameless top navigation without a sidebar:** Unified 4-tab top pill (`Live`, `Moderation`, `Settings`, `Setup wizard`), zero-scroll balanced desktop layout (`1280×840`, scaling cleanly to `1020×700`), and `RU / EN` quick switcher.
+- **4-dot service status pill with hover popover:** Compact Twitch / Spotify / Reward / Player indicators directly in the titlebar with an on-hover / click smoked-glass status popover and quick player check.
+- **Zero-API-cost Spotify album artwork:** Persists `album.images`, `album.name`, `duration_ms`, and `explicit` from existing Spotify responses so Now Playing (with luminance-capped cover aura), the live queue, and the inline **5-candidate YouTube → Spotify picker** (`1`–`5` shortcuts) show real album covers.
+- **Auto-collapsing review strip & cleaner streamer workflow:** Pending reviews appear inline on the Live screen and collapse cleanly when empty; the Event Log is tucked into **Settings → Open event log**; blocking white OS confirmation dialogs are replaced with dark in-app confirm modals; Twitch Device Flow codes stay masked by default.
+- **New 4-bar Broadcast Emerald app & system tray icon**, packaged across Windows Explorer, Taskbar, System Tray, and the NSIS installer (`TrackBridge-1.16.0-setup.exe`).
+- **Updater & stability fixes:** `update::launch()` copies `WebView2Loader.dll` alongside `UpdateRunner.exe` (preventing `0xC0000135`), portable ZIP updater supports `WebView2Loader.dll` and larger Tauri binaries, dedicated titlebar drag regions prevent button click interception, and `tools/check.ps1` + `tools/smoke.py` enforce full compiler, PE32+, UI, and archive verification.
+
 ## 1.15.4
 
-- Store settings, OAuth sessions, moderation rules, custom sound, and history in `%APPDATA%\TrackBridge` by default so updating or moving `TrackBridge.exe` preserves everything across versions (automatically migrates existing local `data/settings.bin` on first launch; add an empty `portable.txt` next to `TrackBridge.exe` to force portable `data/` mode).
-- Added a per-user Windows installer (`TrackBridge-1.15.4-setup.exe`, Inno Setup, RU/EN) with Start Menu / Desktop shortcuts that preserves `%APPDATA%\TrackBridge` on upgrades.
+- Store settings and OAuth sessions in `%APPDATA%\TrackBridge` by default so updating or moving `TrackBridge.exe` preserves Twitch/Spotify authorization across versions (automatically migrates existing local `data/settings.bin` on first launch; add an empty `portable.txt` next to `TrackBridge.exe` to force portable `data/` mode).
 
 ## 1.15.3
 

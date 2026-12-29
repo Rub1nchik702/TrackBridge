@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrackBridge 1.16.0</title>
+  <style>
+    body { margin: 0; padding: 32px 20px; background: #0E0D11; color: #F6F3EE; font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.6; }
+    main { max-width: 780px; margin: 0 auto; background: #16151B; border: 1px solid #322F3D; border-radius: 16px; padding: 28px 32px; }
+    h1, h2 { margin-top: 0; letter-spacing: -0.02em; }
+    h2 { margin-top: 24px; font-size: 1.15rem; color: #22D36F; }
+    a { color: #22D36F; }
+    code { background: #211F28; padding: 2px 6px; border-radius: 6px; font-family: Consolas, monospace; font-size: 0.92em; }
+    .note { background: rgba(246,176,73,0.12); border: 1px solid rgba(246,176,73,0.35); padding: 10px 14px; border-radius: 10px; color: #FDE6B8; margin-bottom: 18px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="note"><strong>Spotify Premium required.</strong> Adding tracks to the Spotify queue requires Spotify Premium.</div>
+    <h1>TrackBridge 1.16.0</h1>
+    <p>Twitch Channel Points song requests → your Spotify queue. Complete <strong>Stage Glass Top-Bar</strong> redesign built on Tauri v2 + React + Rust.</p>
+    <h2>Quick Start</h2>
+    <ol>
+      <li>Keep <code>WebView2Loader.dll</code> in the same folder as <code>TrackBridge.exe</code> (handled automatically by the NSIS installer).</li>
+      <li>Launch <code>TrackBridge.exe</code> and open <strong>Setup wizard</strong> in the top navigation bar (or click the 4 status dots on the left).</li>
+      <li>Connect Twitch and Spotify, choose or create a Channel Points reward, check your Spotify player, then return to <strong>Live</strong> and click <strong>Start</strong>.</li>
+    </ol>
+    <h2>Profile &amp; Portable Mode</h2>
+    <p>Settings and encrypted sessions are saved in <code>%APPDATA%\TrackBridge</code>. Place an empty <code>portable.txt</code> next to <code>TrackBridge.exe</code> to use a local <code>data\</code> folder instead.</p>
+    <p>
+      <a href="https://github.com/Rub1nchik702/TrackBridge">GitHub Repository</a> ·
+      <a href="https://github.com/Rub1nchik702/TrackBridge/blob/main/docs/GUIDE.md">Full Guide (EN)</a> ·
+      <a href="https://github.com/Rub1nchik702/TrackBridge/blob/main/docs/GUIDE.ru.md">Инструкция (RU)</a>
+    </p>
+  </main>
+</body>
+</html>
