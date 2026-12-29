@@ -60,13 +60,11 @@
 
 ## Исходники, тесты, права и поддержка
 
-Стек: **Tauri v2**, **Rust**, **React 19**, **TypeScript**, **Tailwind CSS** (спецификация дизайна — в [DESIGN.md](DESIGN.md)).
+Стек: **Tauri v2**, **Rust**, **React 18.3.1**, **TypeScript**, **Tailwind CSS** (спецификация дизайна — в [DESIGN.md](DESIGN.md)).
 
 ```powershell
-npm install
-powershell -ExecutionPolicy Bypass -File .\tools\check.ps1
-npm run tauri -- build
-python .\tools\smoke.py --release-dir .\dist-release
+npm ci
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 [Лицензия](LICENSE.txt) разрешает изучение и личное использование; продажа и распространение изменённых исходников или сборок требуют письменного разрешения автора. Название и логотип обозначают официальные выпуски. Это source-available, а не OSI open source.

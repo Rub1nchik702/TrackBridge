@@ -60,13 +60,11 @@ Settings, encrypted OAuth sessions (Windows DPAPI), moderation rules, custom sou
 
 ## Source, tests, rights & support
 
-Built with **Tauri v2**, **Rust**, **React 19**, **TypeScript**, and **Tailwind CSS** (see [DESIGN.md](DESIGN.md) for the design system).
+Built with **Tauri v2**, **Rust**, **React 18.3.1**, **TypeScript**, and **Tailwind CSS** (see [DESIGN.md](DESIGN.md) for the design system).
 
 ```powershell
-npm install
-powershell -ExecutionPolicy Bypass -File .\tools\check.ps1
-npm run tauri -- build
-python .\tools\smoke.py --release-dir .\dist-release
+npm ci
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 [License](LICENSE.txt): personal use and study are allowed; sale and redistribution of modified code or builds need the author's written permission. The TrackBridge name and logo identify official releases. This is source-available, not OSI open source.

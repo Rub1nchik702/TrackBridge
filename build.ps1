@@ -1,5 +1,5 @@
 ﻿# Build, package, and verify TrackBridge (Tauri v2 + Rust) release artifacts.
-param([switch]$SkipChecks, [switch]$SkipSmoke)
+param([switch]$SkipChecks, [switch]$SkipSmoke, [switch]$SignUpdate)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 Set-Location $root
@@ -25,14 +25,12 @@ if (-not $SkipChecks) {
     if ($LASTEXITCODE -ne 0) { throw 'tools/check.ps1 failed' }
 }
 
-Get-Process -Name TrackBridge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-
 & $npmCmd run tauri -- build
 if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
 
-$releaseDir = Join-Path $root 'dist-release'
-if (Test-Path $releaseDir) { Remove-Item -LiteralPath $releaseDir -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+$destination = Join-Path $root 'dist-release'
+$releaseDir = Join-Path $root ('.release-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $releaseDir | Out-Null
 
 $exeSrc = Join-Path $root 'src-tauri\target\release\TrackBridge.exe'
 $dllSrc = Join-Path $root 'src-tauri\WebView2Loader.dll'
@@ -77,16 +75,30 @@ $updObj = [ordered]@{
 } | ConvertTo-Json -Compress
 [System.IO.File]::WriteAllText($updOut, $updObj + "`n", (New-Object System.Text.UTF8Encoding $false))
 
-# Update root installed TrackBridge.exe + WebView2Loader.dll
-Copy-Item -LiteralPath $exeSrc -Destination (Join-Path $root 'TrackBridge.exe') -Force
-if (Test-Path $dllSrc) {
-    Copy-Item -LiteralPath $dllSrc -Destination (Join-Path $root 'WebView2Loader.dll') -Force
-}
-
 if (-not $SkipSmoke) {
     python (Join-Path $root 'tools\smoke.py') --release-dir $releaseDir --expected-version $ver
     if ($LASTEXITCODE -ne 0) { throw 'tools/smoke.py failed' }
 }
 
-Write-Host "`nRelease v$ver packaged successfully in $releaseDir" -ForegroundColor Green
-Get-ChildItem $releaseDir | Select-Object Name, Length | Format-Table -AutoSize
+if ($SignUpdate) {
+    & (Join-Path $root 'tools\sign-update.ps1') -ReleaseDir $releaseDir
+} else {
+    Write-Warning 'Unsigned build for manual installation. Use -SignUpdate for automatic updates.'
+}
+
+# Keep the last working package until all checks pass.
+if (Test-Path -LiteralPath $destination) {
+    $backup = Join-Path $root ('archive\build-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    New-Item -ItemType Directory -Force -Path (Split-Path $backup) | Out-Null
+    Move-Item -LiteralPath $destination -Destination $backup
+}
+try {
+    Move-Item -LiteralPath $releaseDir -Destination $destination
+} catch {
+    if ($backup -and !(Test-Path -LiteralPath $destination)) {
+        Move-Item -LiteralPath $backup -Destination $destination
+    }
+    throw
+}
+Write-Host "Release v$ver packaged in $destination" -ForegroundColor Green
+Get-ChildItem $destination | Select-Object Name, Length | Format-Table -AutoSize

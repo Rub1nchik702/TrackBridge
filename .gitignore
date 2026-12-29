@@ -22,3 +22,11 @@ self-test.txt
 Thumbs.db
 .vscode/
 .idea/
+
+# Archived worktrees, staging and signing material
+/archive/
+/.release-*/
+*.dpapi
+*.pfx
+*.key
+*.pem
