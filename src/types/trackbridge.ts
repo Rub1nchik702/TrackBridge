@@ -208,12 +208,14 @@ export interface AppSnapshot {
   updateError: string | null;
   logs: LogEntry[];
   pendingCount: number;
+  connecting: boolean;
   devicePrompt: DevicePrompt | null;
 }
 
 /** Payload emitted by `"state:changed"` (`#[serde(flatten)] view` + `pendingCount`) */
 export interface StateChangedPayload extends View {
   pendingCount: number;
+  connecting: boolean;
 }
 
 export interface SetupErrorPayload {

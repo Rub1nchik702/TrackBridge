@@ -14,6 +14,18 @@ export function formatMs(ms: number | undefined | null): string {
   return formatSec(Math.floor(ms / 1000));
 }
 
+export interface PlaybackAnchor {
+  baseMs: number;
+  durationMs: number;
+  playing: boolean;
+  syncedAt: number;
+}
+
+export function playbackPosition(anchor: PlaybackAnchor, now: number): number {
+  const elapsed = anchor.playing ? Math.max(0, now - anchor.syncedAt) : 0;
+  return Math.min(anchor.durationMs, anchor.baseMs + elapsed);
+}
+
 export function formatOrderTime(ts: string | number | undefined): string {
   if (ts == null) return '';
   if (typeof ts === 'number') {
@@ -119,6 +131,6 @@ export const TWITCH_DEV_CONSOLE_URL = 'https://dev.twitch.tv/console/apps';
 export const SPOTIFY_DEV_DASHBOARD_URL = 'https://developer.spotify.com/dashboard';
 export const TRACKBRIDGE_REPO_URL = 'https://github.com/Rub1nchik702/TrackBridge';
 export const TRACKBRIDGE_GUIDE_RU_URL =
-  'https://github.com/Rub1nchik702/TrackBridge/blob/main/README.md';
+  'https://github.com/Rub1nchik702/TrackBridge/blob/main/docs/GUIDE.ru.md';
 export const TRACKBRIDGE_GUIDE_EN_URL =
-  'https://github.com/Rub1nchik702/TrackBridge/blob/main/README.en.md';
+  'https://github.com/Rub1nchik702/TrackBridge/blob/main/docs/GUIDE.md';

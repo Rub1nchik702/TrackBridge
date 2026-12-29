@@ -157,10 +157,14 @@ export interface Translations {
     openJournal: string;
     repoLink: string;
     guideLink: string;
+    firstRunSteps: string[];
   };
   wizard: {
     title: string;
     subtitle: string;
+    installHint: string;
+    installGuide: string;
+    setupNext: string;
     steps: {
       twitch: { title: string; desc: string; body: string };
       spotify: { title: string; desc: string; body: string };
@@ -199,9 +203,13 @@ export interface Translations {
     confirmUpdateTitle: string;
     confirmUpdateBody: string;
     confirmUpdateAction: string;
+    discardSlidersTitle: string;
+    discardSlidersAction: string;
+    unsavedSliders: string;
   };
   toasts: {
     copied: string;
+    copyFailed: string;
     idsSaved: string;
     timeoutSaved: string;
     soundImported: string;
@@ -264,7 +272,7 @@ export const DICTIONARY: Record<Language, Translations> = {
       start: 'Запустить',
       stop: 'Остановить',
       demo: 'Демо',
-      demoBanner: 'Демо-режим: проверяйте выбор 1 из 5, возврат баллов и !skip без реального Twitch.',
+      demoBanner: 'Демо-режим: проверьте добавление в очередь, выбор трека и возврат баллов.',
       demoSuccess: 'Успешный заказ',
       demoRefund: 'Возврат баллов',
       demoChoose: 'Ручной выбор трека',
@@ -393,10 +401,19 @@ export const DICTIONARY: Record<Language, Translations> = {
       openJournal: 'Открыть журнал',
       repoLink: 'GitHub',
       guideLink: 'Инструкция',
+      firstRunSteps: [
+        'На Windows запустите установщик или распакуйте ZIP целиком и откройте TrackBridge.exe.',
+        'В мастере настройки укажите Twitch Client ID и подключите канал. Добавьте Redirect URI из мастера в настройки приложения Spotify, затем введите Spotify Client ID и подключите аккаунт с Premium.',
+        'Выберите награду за баллы канала с полем для текста. Включите трек в Spotify на компьютере и проверьте плеер в мастере.',
+        'На вкладке «Эфир» нажмите «Запустить». Активируйте награду в Twitch со ссылкой на трек Spotify и проверьте, что заказ появился в очереди.',
+      ],
     },
     wizard: {
       title: 'Мастер настройки',
       subtitle: 'Четыре шага до запуска приёма заказов на втором мониторе.',
+      installHint: 'Windows: запустите установщик или распакуйте ZIP целиком и откройте TrackBridge.exe. Пройдите шаги ниже и нажмите «Запустить» на вкладке «Эфир».',
+      installGuide: 'Установка и первый запуск',
+      setupNext: 'Сохранить ID и далее',
       steps: {
         twitch: {
           title: 'Twitch',
@@ -451,9 +468,13 @@ export const DICTIONARY: Record<Language, Translations> = {
       confirmUpdateTitle: 'Установить обновление TrackBridge?',
       confirmUpdateBody: 'Приложение закроется, применит подписанное обновление и перезапустится автоматически.',
       confirmUpdateAction: 'Установить и перезапустить',
+      discardSlidersTitle: 'Закрыть без сохранения?',
+      discardSlidersAction: 'Выйти без сохранения',
+      unsavedSliders: 'Не удалось сохранить значения ползунков. Повторите сохранение в настройках.',
     },
     toasts: {
       copied: 'Скопировано в буфер обмена',
+      copyFailed: 'Не удалось скопировать в буфер обмена',
       idsSaved: 'Client ID сохранены',
       timeoutSaved: 'Таймер автовозврата обновлён',
       soundImported: 'Звук уведомления обновлён',
@@ -514,7 +535,7 @@ export const DICTIONARY: Record<Language, Translations> = {
       start: 'Start',
       stop: 'Stop',
       demo: 'Demo',
-      demoBanner: 'Demo sandbox: test 5-candidate picks, point refunds, and !skip without real Twitch points.',
+      demoBanner: 'Demo mode: try adding a request to the queue, choosing a track, and refunding points.',
       demoSuccess: 'Successful request',
       demoRefund: 'Points refund',
       demoChoose: 'Manual track selection',
@@ -643,10 +664,19 @@ export const DICTIONARY: Record<Language, Translations> = {
       openJournal: 'Open event log',
       repoLink: 'GitHub',
       guideLink: 'Setup guide',
+      firstRunSteps: [
+        'On Windows, run the installer or extract the entire ZIP and open TrackBridge.exe.',
+        'In the Setup Wizard, enter your Twitch Client ID and connect your channel. Add the wizard’s Redirect URI to your Spotify app settings, then enter your Spotify Client ID and connect your Premium account.',
+        'Select a Channel Points reward that requires text input. Play a track in Spotify on your PC and check the player in the wizard.',
+        'On the Live tab, choose Start. Redeem the Twitch reward with a Spotify track link and check that the request appears in the queue.',
+      ],
     },
     wizard: {
       title: 'Setup Wizard',
       subtitle: 'Four quick checks before going live on your second monitor.',
+      installHint: 'On Windows, run the installer or extract the entire ZIP and open TrackBridge.exe. Complete the steps below and choose Start on the Live tab.',
+      installGuide: 'Installation and first run',
+      setupNext: 'Save ID and continue',
       steps: {
         twitch: {
           title: 'Twitch',
@@ -701,9 +731,13 @@ export const DICTIONARY: Record<Language, Translations> = {
       confirmUpdateTitle: 'Install TrackBridge update?',
       confirmUpdateBody: 'The app will close, apply the signed update, and relaunch automatically.',
       confirmUpdateAction: 'Install & restart',
+      discardSlidersTitle: 'Close without saving?',
+      discardSlidersAction: 'Exit without saving',
+      unsavedSliders: 'Slider values could not be saved. You can retry in Settings.',
     },
     toasts: {
       copied: 'Copied to clipboard',
+      copyFailed: 'Could not copy to clipboard',
       idsSaved: 'Client IDs saved',
       timeoutSaved: 'Auto-refund timer updated',
       soundImported: 'Notification sound updated',

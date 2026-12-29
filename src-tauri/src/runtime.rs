@@ -174,6 +174,7 @@ impl Demo {
 
 pub enum Cmd {
     Set(Value),
+    SavePrefs(Value, Sender<Result<(), String>>),
     Login(bool, Value, Cancel, Sender<DevicePrompt>),
     Rewards,
     Create(String, i64),
@@ -201,7 +202,7 @@ pub enum Reply {
     SetupFailed(String),
     OrderActionFailed(String, String),
     OpenDemoOrder(String),
-    Ready,
+    Ready(Option<Cancel>),
 }
 pub struct Engine {
     pub p: Profile,
@@ -445,12 +446,29 @@ impl Engine {
                         "Введите полную ссылку на трек Spotify / Enter a full Spotify track link",
                     )?;
                     let order = demo.review_order(&id)?;
+                    let candidate = order["candidates"]
+                        .as_array()
+                        .and_then(|candidates| {
+                            candidates.iter().find(|candidate| {
+                                orders::spotify(s(candidate, "uri")).as_deref()
+                                    == Some(uri.as_str())
+                            })
+                        })
+                        .cloned();
                     order["uri"] = json!(uri);
-                    order["trackTitle"] = json!(if self.p.v["language"] == "en" {
-                        "Selected demo track"
+                    if let Some(candidate) = candidate {
+                        order["trackTitle"] = candidate["name"].clone();
+                        order["trackArtist"] = candidate["artist"].clone();
+                        order["trackAlbum"] = candidate["album"].clone();
+                        order["trackDurationMs"] = candidate["duration_ms"].clone();
+                        order["trackExplicit"] = candidate["explicit"].clone();
                     } else {
-                        "Выбранный демо-трек"
-                    });
+                        order["trackTitle"] = json!(if self.p.v["language"] == "en" {
+                            "Selected demo track"
+                        } else {
+                            "Выбранный демо-трек"
+                        });
+                    }
                     order["status"] = json!("done");
                     order["note"] = json!("");
                 }
@@ -484,27 +502,30 @@ impl Engine {
                 bail!("Сначала откройте демо-режим / Enter demo mode first")
             }
             Cmd::Set(v) => {
+                let mut next = Profile {
+                    dir: self.p.dir.clone(),
+                    v: self.p.v.clone(),
+                };
+                let mut twitch_changed = false;
+                let mut spotify_changed = false;
+                let mut reward_changed = false;
                 for (k, val) in v.as_object().context("Invalid settings")? {
                     match k.as_str() {
-                        "twitchId" | "spotifyId" if self.p.v[k] != *val => {
+                        "twitchId" | "spotifyId" if next.v[k] != *val => {
                             ensure!(self.session.is_none(), "Stop first");
                             let provider = k.trim_end_matches("Id");
-                            self.p.v[provider] = token();
+                            next.v[provider] = token();
                             if provider == "twitch" {
-                                self.p.v["reward"] = json!("");
-                                self.p.v["broadcaster"] = json!("");
-                                self.rewards.clear();
-                                self.readiness.twitch = CheckState::Unchecked;
-                                self.readiness.reward = CheckState::Unchecked;
+                                next.v["reward"] = json!("");
+                                next.v["broadcaster"] = json!("");
+                                twitch_changed = true;
                             } else {
-                                self.device.clear();
-                                self.readiness.spotify = CheckState::Unchecked;
-                                self.readiness.player = CheckState::Unchecked;
+                                spotify_changed = true;
                             }
                         }
-                        "reward" if self.p.v[k] != *val => {
+                        "reward" if next.v[k] != *val => {
                             ensure!(self.session.is_none(), "Stop first");
-                            self.readiness.reward = CheckState::Unchecked;
+                            reward_changed = true;
                         }
                         "twitchId" | "spotifyId" | "reward" | "maxTrackMinutes"
                         | "blockExplicit" | "blockDuplicates" | "blockedTracks"
@@ -530,14 +551,29 @@ impl Engine {
                         | "language" => (),
                         _ => bail!("Unknown setting"),
                     }
-                    self.p.v[k] = val.clone()
+                    next.v[k] = val.clone()
+                }
+                next.save()?;
+                self.p.v = next.v;
+                if twitch_changed {
+                    self.rewards.clear();
+                    self.readiness.twitch = CheckState::Unchecked;
+                }
+                if twitch_changed || reward_changed {
+                    self.readiness.reward = CheckState::Unchecked;
+                }
+                if spotify_changed {
+                    self.device.clear();
+                    self.readiness.spotify = CheckState::Unchecked;
+                    self.readiness.player = CheckState::Unchecked;
                 }
                 if !b(&self.p.v, "votingEnabled") {
                     self.player.voters.clear()
                 }
-                self.p.save()?
             }
+            Cmd::SavePrefs(..) => unreachable!("SavePrefs is unpacked in the command loop"),
             Cmd::Login(sp, ids, c, prompt) => {
+                crate::api::check(&c)?;
                 ensure!(self.session.is_none(), "Stop first");
                 self.command(Cmd::Set(ids))?;
                 if sp {
@@ -752,10 +788,23 @@ impl Engine {
             }
             self.publish()
         }
-        while !exit.load(Ordering::Relaxed) {
+        loop {
             match rx.recv_timeout(Duration::from_millis(150)) {
                 Ok(Cmd::Quit) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 Ok(command) => {
+                    let (command, saved) = match command {
+                        Cmd::SavePrefs(patch, reply) => (Cmd::Set(patch), Some(reply)),
+                        other => (other, None),
+                    };
+                    if exit.load(Ordering::Relaxed)
+                        && !matches!(&command, Cmd::Set(_) | Cmd::Stop | Cmd::ExitDemo)
+                    {
+                        continue;
+                    }
+                    let login = match &command {
+                        Cmd::Login(_, _, cancel, _) => Some(cancel.clone()),
+                        _ => None,
+                    };
                     let order_id = match &command {
                         Cmd::ChooseTrack(id, _) | Cmd::Resolve(id, _) => Some(id.clone()),
                         _ => None,
@@ -773,21 +822,25 @@ impl Engine {
                             | Cmd::Import(..)
                             | Cmd::Set(_)
                     );
-                    if let Err(error) = self.command(command) {
+                    let result = self.command(command);
+                    if let Err(error) = &result {
                         if let Some(id) = order_id {
-                            let _ = self.tx.send(Reply::OrderActionFailed(id, describe(&error)));
+                            let _ = self.tx.send(Reply::OrderActionFailed(id, describe(error)));
                         }
-                        if setup_action {
-                            let _ = self.tx.send(Reply::SetupFailed(describe(&error)));
+                        if setup_action && saved.is_none() {
+                            let _ = self.tx.send(Reply::SetupFailed(describe(error)));
                         }
-                        self.error(&error);
+                        self.error(error);
                     }
                     self.publish();
-                    let _ = self.tx.send(Reply::Ready);
+                    let _ = self.tx.send(Reply::Ready(login));
+                    if let Some(reply) = saved {
+                        let _ = reply.send(result.map_err(|error| describe(&error)));
+                    }
                 }
                 _ => (),
             }
-            if now() >= self.last_retry {
+            if !exit.load(Ordering::Relaxed) && now() >= self.last_retry {
                 match self.tick() {
                     Ok(true) => self.publish(),
                     Ok(false) => (),
@@ -806,6 +859,73 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_acknowledge_persisted_values_and_reject_failed_writes() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "TrackBridge-settings-test-{:x}",
+            rand::random::<u128>()
+        ));
+        let (replies, _received) = mpsc::channel();
+        let profile = Profile::open(dir.clone())?;
+        let mut engine = Engine::new(profile, replies);
+        engine.command(Cmd::Set(json!({
+            "twitchId": "test-twitch-client",
+            "spotifyId": "test-spotify-client",
+        })))?;
+        engine.command(Cmd::Set(json!({"reward": "test-reward"})))?;
+        let (prompt, _device_prompt) = mpsc::channel();
+        let cancelled = Arc::new(AtomicBool::new(true));
+        assert!(
+            engine
+                .command(Cmd::Login(
+                    false,
+                    json!({"twitchId": "cancelled-client"}),
+                    cancelled,
+                    prompt,
+                ))
+                .is_err()
+        );
+        assert_eq!(engine.p.v["twitchId"], "test-twitch-client");
+        let before = std::fs::read(dir.join("settings.bin"))?;
+        let before_value = engine.p.v.clone();
+        engine.p.dir = dir.join("missing");
+        assert!(
+            engine
+                .command(Cmd::Set(json!({
+                    "requestSoundVolume": 20,
+                    "twitchId": "replacement-client",
+                })))
+                .is_err()
+        );
+        assert_eq!(engine.p.v, before_value);
+        assert_eq!(std::fs::read(dir.join("settings.bin"))?, before);
+        engine.p.dir = dir.clone();
+
+        engine.command(Cmd::EnterDemo)?;
+        let (commands, rx) = mpsc::channel();
+        let (ack, result) = mpsc::channel();
+        commands.send(Cmd::ExitDemo)?;
+        commands.send(Cmd::SavePrefs(
+            json!({
+                "requestSoundVolume": 33, "skipManualVotes": 23,
+            }),
+            ack,
+        ))?;
+        commands.send(Cmd::Quit)?;
+        // A normal close may arrive before the engine leaves demo mode and saves.
+        engine.run(rx, Arc::new(AtomicBool::new(true)), true);
+        result.recv()?.map_err(anyhow::Error::msg)?;
+        let reopened = Profile::open(dir.clone())?;
+        assert_eq!(reopened.v["requestSoundVolume"], 33);
+        assert_eq!(reopened.v["skipManualVotes"], 23);
+        assert_eq!(reopened.v["twitchId"], "test-twitch-client");
+        assert_eq!(reopened.v["spotifyId"], "test-spotify-client");
+        assert_eq!(reopened.v["reward"], "test-reward");
+        std::fs::remove_file(dir.join("settings.bin"))?;
+        std::fs::remove_dir(dir)?;
+        Ok(())
+    }
 
     #[test]
     fn demo_runs_all_scenarios_without_touching_the_real_profile() -> Result<()> {
@@ -845,8 +965,14 @@ mod tests {
                 .command(Cmd::ChooseTrack(id.clone(), "invalid".into()))
                 .is_err()
         );
-        engine.command(Cmd::ChooseTrack(id, DEMO_TRACK_LINK.into()))?;
-        assert_eq!(engine.view().orders[2]["status"], "done");
+        let candidate = &view.orders[2]["candidates"][1];
+        engine.command(Cmd::ChooseTrack(id, s(candidate, "uri").into()))?;
+        let resolved = &engine.view().orders[2];
+        assert_eq!(resolved["status"], "done");
+        assert_eq!(resolved["trackTitle"], candidate["name"]);
+        assert_eq!(resolved["trackArtist"], candidate["artist"]);
+        assert_eq!(resolved["trackAlbum"], candidate["album"]);
+        assert_eq!(resolved["trackDurationMs"], candidate["duration_ms"]);
 
         engine.command(Cmd::RunDemo(DemoScenario::ChooseTrack))?;
         let Reply::OpenDemoOrder(id) = received.try_recv()? else {

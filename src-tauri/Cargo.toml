@@ -1,6 +1,6 @@
 [package]
 name = "trackbridge"
-version = "1.16.0"
+version = "1.16.1"
 description = "TrackBridge — Twitch Channel Points to Spotify queue bridge"
 authors = ["Rub1nchik"]
 edition = "2024"

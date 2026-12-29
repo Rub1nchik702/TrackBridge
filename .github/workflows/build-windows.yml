@@ -12,6 +12,7 @@ on:
       - 'index.html'
       - 'build.ps1'
       - 'README*.md'
+      - 'README.html'
       - 'LICENSE.txt'
       - 'THIRD-PARTY-NOTICES.txt'
       - 'CHANGELOG.md'
@@ -48,7 +49,7 @@ jobs:
       - name: Run binary and release archive smoke checks
         shell: powershell
         run: python .\tools\smoke.py --release-dir .\dist-release --skip-ui
-      - name: Upload release artifacts
+      - name: Upload manual installation artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TrackBridge-Windows-${{ github.sha }}
@@ -56,6 +57,5 @@ jobs:
             dist-release/TrackBridge-*-setup.exe
             dist-release/TrackBridge-*-win.zip
             dist-release/TrackBridge-SHA256SUMS.txt
-            dist-release/TrackBridge-update.json
           if-no-files-found: error
           retention-days: 30

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { MonitorSpeaker, Play, RotateCcw, SkipForward, Square, Users } from 'lucide-react';
 import { ReviewStrip } from '../components/ReviewStrip';
+import { PlaybackProgress } from '../components/PlaybackProgress';
 import {
   FALLBACK_COVER_URI,
   formatMs,
@@ -29,6 +30,7 @@ export const LiveDeskView: React.FC = () => {
     lang,
     t,
     nowSec,
+    playbackAnchor,
     interpolatedProgressMs,
     setFocusedReviewOrderId,
     pushToast,
@@ -49,8 +51,6 @@ export const LiveDeskView: React.FC = () => {
     playerItem?.artists?.map((a) => a.name).join(', ') || '';
   const trackAlbum = playerItem?.album?.name || '';
   const durationMs = playerItem?.duration_ms ?? 0;
-  const progressPct =
-    durationMs > 0 ? Math.min(100, (interpolatedProgressMs / durationMs) * 100) : 0;
 
   // Match active Spotify track to its viewer requester if present in orders
   const currentRequester = useMemo(() => {
@@ -338,19 +338,10 @@ export const LiveDeskView: React.FC = () => {
             </p>
           </div>
 
-          {/* Locally-interpolated 1s progress bar */}
-          <div className="flex items-center gap-2.5">
-            <span className="tb-mono text-[11.5px] text-ink-muted">
-              {formatMs(interpolatedProgressMs)}
-            </span>
-            <div className="h-[5px] flex-1 overflow-hidden rounded-full bg-[rgba(246,243,238,0.14)]">
-              <div
-                className="h-full rounded-full bg-ink transition-[width] duration-300 ease-linear motion-reduce:transition-none"
-                style={{ width: `${progressPct.toFixed(2)}%` }}
-              />
-            </div>
-            <span className="tb-mono text-[11.5px] text-ink-muted">{formatMs(durationMs)}</span>
-          </div>
+          <PlaybackProgress
+            anchor={playbackAnchor}
+            label={t.live.nowPlaying}
+          />
 
           {/* Bottom row: !skip meter + viewers + transport buttons */}
           <div className="flex items-center justify-between gap-3">

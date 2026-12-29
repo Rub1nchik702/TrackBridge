@@ -1,8 +1,14 @@
 # Changelog
 
+## 1.16.1
+
+- Save slider changes across tab switches, window close, and update restarts.
+- Keep playback progress and queue estimates in sync after switching tabs.
+- Improve setup and clipboard feedback, show selected demo track details, and make settings scroll at smaller window sizes.
+
 ## 1.16.0
 
-- **Complete UI redesign (Stage Glass Top-Bar) on Tauri v2 + React 19 + TypeScript + Tailwind CSS**, keeping the battle-tested Rust backend intact.
+- **Complete UI redesign (Stage Glass Top-Bar) on Tauri v2 + React 18 + TypeScript + Tailwind CSS**, keeping the battle-tested Rust backend intact.
 - **Frameless top navigation without a sidebar:** Unified 4-tab top pill (`Live`, `Moderation`, `Settings`, `Setup wizard`), zero-scroll balanced desktop layout (`1280×840`, scaling cleanly to `1020×700`), and `RU / EN` quick switcher.
 - **4-dot service status pill with hover popover:** Compact Twitch / Spotify / Reward / Player indicators directly in the titlebar with an on-hover / click smoked-glass status popover and quick player check.
 - **Zero-API-cost Spotify album artwork:** Persists `album.images`, `album.name`, `duration_ms`, and `explicit` from existing Spotify responses so Now Playing (with luminance-capped cover aura), the live queue, and the inline **5-candidate YouTube → Spotify picker** (`1`–`5` shortcuts) show real album covers.

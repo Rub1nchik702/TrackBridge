@@ -335,6 +335,7 @@ impl Api {
         c: &Cancel,
         prompt: &std::sync::mpsc::Sender<DevicePrompt>,
     ) -> Result<()> {
+        check(c)?;
         let id = s(&p.v, if sp { "spotifyId" } else { "twitchId" }).to_owned();
         ensure!(!id.trim().is_empty(), "Введите Client ID / Enter Client ID");
         if !sp {
@@ -344,6 +345,7 @@ impl Api {
                 .post("https://id.twitch.tv/oauth2/device")
                 .send_form(&[("client_id", id.as_str()), ("scopes", scopes)])?
                 .into_json()?;
+            check(c)?;
             prompt
                 .send(DevicePrompt::from_response(&v)?)
                 .map_err(|_| anyhow::anyhow!("Отменено / Canceled"))?;
@@ -363,6 +365,7 @@ impl Api {
                     ]);
                 match reply {
                     Ok(r) => {
+                        check(c)?;
                         self.token(p, "twitch", r.into_json()?)?;
                         return self.validate(p);
                     }
@@ -455,6 +458,7 @@ impl Api {
                             ("code_verifier", &verifier),
                         ])?
                         .into_json()?;
+                    check(c)?;
                     return self.token(p, "spotify", data);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {

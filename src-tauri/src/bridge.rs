@@ -74,6 +74,7 @@ pub struct StateChangedPayload {
     #[serde(flatten)]
     pub view: View,
     pub pending_count: usize,
+    pub connecting: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -105,6 +106,7 @@ pub struct AppSnapshot {
     pub update_error: Option<String>,
     pub logs: Vec<LogEntry>,
     pub pending_count: usize,
+    pub connecting: bool,
     pub device_prompt: Option<DevicePromptPayload>,
 }
 
@@ -149,6 +151,7 @@ impl BridgeState {
         StateChangedPayload {
             view: self.view.clone(),
             pending_count: self.pending_count,
+            connecting: self.login_cancel.is_some(),
         }
     }
 
@@ -178,7 +181,6 @@ pub struct EngineHandle {
     exit: Cancel,
     root: PathBuf,
     state: Arc<Mutex<BridgeState>>,
-    tray: Arc<Mutex<Option<TrayMenuItems>>>,
     engine_join: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -214,7 +216,6 @@ impl EngineHandle {
             exit,
             root,
             state,
-            tray,
             engine_join: Mutex::new(Some(engine_join)),
         }
     }
@@ -228,7 +229,8 @@ impl EngineHandle {
             st.device_prompt = None;
         }
         self.exit.store(true, Ordering::Relaxed);
-        if let Ok(tx) = self.tx.lock() {
+        {
+            let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
             let _ = tx.send(Cmd::Quit);
         }
         if let Some(join) = self
@@ -242,17 +244,16 @@ impl EngineHandle {
     }
 
     fn send_cmd(&self, app: &AppHandle, cmd: Cmd) -> Result<(), String> {
-        {
-            let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
-            tx.send(cmd)
-                .map_err(|_| "Engine channel closed".to_owned())?;
+        let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
+        if self.exit.load(Ordering::Relaxed) {
+            return Err("TrackBridge is closing".to_owned());
         }
-        let payload = {
-            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            st.pending_count += 1;
-            st.state_payload()
-        };
-        let _ = app.emit(EVENT_STATE_CHANGED, payload);
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        tx.send(cmd)
+            .map_err(|_| "Engine channel closed".to_owned())?;
+        // Keep the command's pending event ahead of its state and completion replies.
+        st.pending_count += 1;
+        let _ = app.emit(EVENT_STATE_CHANGED, st.state_payload());
         Ok(())
     }
 
@@ -352,7 +353,7 @@ fn spawn_reply_pump(
             match rrx.recv_timeout(Duration::from_millis(250)) {
                 Ok(reply) => match reply {
                     Reply::State(view) => {
-                        let (payload, tray_lang) = {
+                        let tray_lang = {
                             let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
                             let new_lang = s(&view.prefs, "language").to_owned();
                             let changed_lang =
@@ -361,12 +362,12 @@ fn spawn_reply_pump(
                                 st.last_tray_lang = new_lang.clone();
                             }
                             st.view = view;
-                            (st.state_payload(), changed_lang.then_some(new_lang))
+                            let _ = app.emit(EVENT_STATE_CHANGED, st.state_payload());
+                            changed_lang.then_some(new_lang)
                         };
                         if let Some(lang) = tray_lang {
                             sync_tray_language(&tray, &lang);
                         }
-                        let _ = app.emit(EVENT_STATE_CHANGED, payload);
                     }
                     Reply::Log(raw) => {
                         let entry = {
@@ -400,16 +401,15 @@ fn spawn_reply_pump(
                                 app.emit(EVENT_DEMO_OPEN_ORDER, DemoOpenOrderPayload { order_id });
                         }
                     }
-                    Reply::Ready => {
-                        let payload = {
-                            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
-                            st.pending_count = st.pending_count.saturating_sub(1);
-                            if st.pending_count == 0 {
-                                st.login_cancel = None;
-                            }
-                            st.state_payload()
-                        };
-                        let _ = app.emit(EVENT_STATE_CHANGED, payload);
+                    Reply::Ready(login) => {
+                        let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+                        st.pending_count = st.pending_count.saturating_sub(1);
+                        if let (Some(active), Some(completed)) = (&st.login_cancel, login)
+                            && Arc::ptr_eq(active, &completed)
+                        {
+                            st.login_cancel = None;
+                        }
+                        let _ = app.emit(EVENT_STATE_CHANGED, st.state_payload());
                     }
                 },
                 Err(RecvTimeoutError::Timeout) => {
@@ -506,12 +506,13 @@ pub fn get_state(handle: State<'_, EngineHandle>) -> AppSnapshot {
         update_error: st.update_error.clone(),
         logs: st.logs.iter().cloned().collect(),
         pending_count: st.pending_count,
+        connecting: st.login_cancel.is_some(),
         device_prompt: st.device_prompt.clone(),
     }
 }
 
 #[tauri::command]
-pub fn set_prefs(
+pub async fn set_prefs(
     app: AppHandle,
     handle: State<'_, EngineHandle>,
     patch: Value,
@@ -519,21 +520,13 @@ pub fn set_prefs(
     if !patch.is_object() {
         return Err("Invalid settings patch".to_owned());
     }
-    if let Some(lang @ ("ru" | "en")) = patch.get("language").and_then(Value::as_str) {
-        let should_sync = {
-            let mut st = handle.state.lock().unwrap_or_else(|e| e.into_inner());
-            if !st.view.demo && st.last_tray_lang != lang {
-                st.last_tray_lang = lang.to_owned();
-                true
-            } else {
-                false
-            }
-        };
-        if should_sync {
-            sync_tray_language(&handle.tray, lang);
-        }
-    }
-    handle.send_cmd(&app, Cmd::Set(patch))
+    let (reply, result) = mpsc::channel();
+    handle.send_cmd(&app, Cmd::SavePrefs(patch, reply))?;
+    let saved = tauri::async_runtime::spawn_blocking(move || result.recv())
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|_| "Engine stopped before saving settings".to_owned())?;
+    saved.map_err(|error| language::message(&handle.current_lang(), &error).into_owned())
 }
 
 #[tauri::command]
@@ -595,7 +588,21 @@ pub fn connect_provider(
         app.clone(),
     );
 
-    handle.send_cmd(&app, Cmd::Login(sp, Value::Object(ids), cancel, prompt_tx))
+    let result = handle.send_cmd(
+        &app,
+        Cmd::Login(sp, Value::Object(ids), cancel.clone(), prompt_tx),
+    );
+    if result.is_err() {
+        let mut st = handle.state.lock().unwrap_or_else(|e| e.into_inner());
+        if st
+            .login_cancel
+            .as_ref()
+            .is_some_and(|active| Arc::ptr_eq(active, &cancel))
+        {
+            st.login_cancel = None;
+        }
+    }
+    result
 }
 
 #[tauri::command]
@@ -604,6 +611,7 @@ pub fn cancel_connection(app: AppHandle, handle: State<'_, EngineHandle>) -> Res
         let mut st = handle.state.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(cancel) = st.login_cancel.take() {
             cancel.store(true, Ordering::Relaxed);
+            let _ = app.emit(EVENT_STATE_CHANGED, st.state_payload());
         }
         st.device_prompt.take().is_some()
     };
@@ -617,7 +625,7 @@ pub fn cancel_connection(app: AppHandle, handle: State<'_, EngineHandle>) -> Res
 }
 
 #[tauri::command]
-pub fn refresh_rewards(
+pub async fn refresh_rewards(
     app: AppHandle,
     handle: State<'_, EngineHandle>,
     twitch_id: Option<String>,
@@ -631,7 +639,7 @@ pub fn refresh_rewards(
         if let Some(id) = spotify_id {
             ids.insert("spotifyId".to_owned(), json!(id.trim()));
         }
-        handle.send_cmd(&app, Cmd::Set(Value::Object(ids)))?;
+        set_prefs(app.clone(), handle.clone(), Value::Object(ids)).await?;
     }
     handle.send_cmd(&app, Cmd::Rewards)
 }

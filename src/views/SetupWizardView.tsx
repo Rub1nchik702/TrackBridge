@@ -4,6 +4,8 @@ import {
   SPOTIFY_DEV_DASHBOARD_URL,
   SPOTIFY_REDIRECT_URI,
   TWITCH_DEV_CONSOLE_URL,
+  TRACKBRIDGE_GUIDE_EN_URL,
+  TRACKBRIDGE_GUIDE_RU_URL,
 } from '../lib/format';
 import { tauriApi } from '../lib/tauri';
 import { useApp } from '../store/appStore';
@@ -12,7 +14,7 @@ const STEPS = ['twitch', 'spotify', 'reward', 'player'] as const;
 type StepKey = (typeof STEPS)[number];
 
 export const SetupWizardView: React.FC = () => {
-  const { view, pendingCount, t, setActiveTab, setupError, clearSetupError, pushToast } = useApp();
+  const { view, pendingCount, exitPending, t, lang, setActiveTab, setupError, clearSetupError, pushToast, copyText } = useApp();
   const [stepIdx, setStepIdx] = useState(0);
   const [twitchId, setTwitchId] = useState(view.prefs.twitchId ?? '');
   const [spotifyId, setSpotifyId] = useState(view.prefs.spotifyId ?? '');
@@ -31,27 +33,37 @@ export const SetupWizardView: React.FC = () => {
   const activeState = view.readiness[activeKey];
   const isStepReady = activeState === 'Ready';
   const stateMeta = t.services.states[activeState] ?? t.services.states.Unchecked;
-  const busy = pendingCount > 0 || view.running;
+  const busy = pendingCount > 0 || view.running || exitPending;
 
   const firstUnreadyIdx = STEPS.findIndex((k) => view.readiness[k] !== 'Ready');
+  const currentIdPatch = activeKey === 'twitch' && twitchId.trim() !== (view.prefs.twitchId ?? '')
+    ? { twitchId: twitchId.trim() }
+    : activeKey === 'spotify' && spotifyId.trim() !== (view.prefs.spotifyId ?? '')
+      ? { spotifyId: spotifyId.trim() }
+      : null;
+
+  const handleNext = async () => {
+    try {
+      if (currentIdPatch) await tauriApi.setPrefs(currentIdPatch);
+      setStepIdx(Math.min(STEPS.length - 1, stepIdx + 1));
+    } catch (error) {
+      pushToast(String(error), 'danger');
+    }
+  };
 
   const handleConnect = async (provider: 'twitch' | 'spotify') => {
     clearSetupError();
     try {
-      await tauriApi.connectProvider(provider, {
-        twitchId: twitchId.trim(),
-        spotifyId: spotifyId.trim(),
-      });
+      await tauriApi.connectProvider(provider, provider === 'twitch'
+        ? { twitchId: twitchId.trim() }
+        : { spotifyId: spotifyId.trim() });
     } catch (err) {
       pushToast(String(err), 'danger');
     }
   };
 
   const handleCopyRedirect = () => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(SPOTIFY_REDIRECT_URI).catch(() => {});
-    }
-    pushToast(t.toasts.copied, 'success');
+    void copyText(SPOTIFY_REDIRECT_URI);
   };
 
   const handleCreateReward = async () => {
@@ -79,6 +91,16 @@ export const SetupWizardView: React.FC = () => {
           className="tb-btn tb-btn-primary h-8 px-4 text-[12px]"
         >
           {t.wizard.finish}
+        </button>
+      </div>
+
+      <div className="flex shrink-0 items-center justify-between gap-3 rounded-tile border border-veil bg-stage px-4 py-2.5">
+        <p className="text-[12px] leading-relaxed text-ink-muted">{t.wizard.installHint}</p>
+        <button type="button" className="tb-btn h-7 shrink-0 px-3 text-[11.5px]"
+          onClick={() => void tauriApi.openExternalUrl(lang === 'ru' ? TRACKBRIDGE_GUIDE_RU_URL : TRACKBRIDGE_GUIDE_EN_URL)
+            .catch((error) => pushToast(String(error), 'danger'))}>
+          <ExternalLink className="h-3 w-3" />
+          {t.wizard.installGuide}
         </button>
       </div>
 
@@ -310,7 +332,7 @@ export const SetupWizardView: React.FC = () => {
                   disabled={busy}
                   onClick={() =>
                     void tauriApi
-                      .refreshRewards({ twitchId: twitchId.trim(), spotifyId: spotifyId.trim() })
+                      .refreshRewards()
                       .catch((err) => pushToast(String(err), 'danger'))
                   }
                   className="tb-btn h-9 px-3 text-[12px]"
@@ -397,10 +419,11 @@ export const SetupWizardView: React.FC = () => {
           {stepIdx < STEPS.length - 1 ? (
             <button
               type="button"
-              onClick={() => setStepIdx((i) => Math.min(STEPS.length - 1, i + 1))}
+              disabled={Boolean(currentIdPatch) && busy}
+              onClick={() => void handleNext()}
               className="tb-btn tb-btn-primary h-8 px-4 text-[12.5px]"
             >
-              {t.wizard.next}
+              {currentIdPatch ? t.wizard.setupNext : t.wizard.next}
             </button>
           ) : (
             <button

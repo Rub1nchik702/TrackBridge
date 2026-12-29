@@ -5,7 +5,7 @@ import { tauriApi } from '../lib/tauri';
 import { useApp } from '../store/appStore';
 
 export const DeviceAuthModal: React.FC = () => {
-  const { devicePrompt, nowSec, t, pushToast } = useApp();
+  const { devicePrompt, nowSec, t, pushToast, copyText } = useApp();
   const [revealed, setRevealed] = useState(false);
 
   // Reset to masked state whenever a new DevicePrompt arrives (stream-safe default)
@@ -22,10 +22,7 @@ export const DeviceAuthModal: React.FC = () => {
   const remaining = Math.max(0, expiresAtSec - nowSec);
 
   const handleCopy = () => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(devicePrompt.code).catch(() => {});
-    }
-    pushToast(t.toasts.copied, 'success');
+    void copyText(devicePrompt.code);
   };
 
   const handleCancel = () => {

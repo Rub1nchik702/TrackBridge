@@ -11,6 +11,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\sign-update.ps1 -Ver
 
 Подпись TrackBridge-update.sig относится к точным байтам TrackBridge-update.json. В манифесте указан SHA-256 портативного архива. Подпись не заменяет Windows Authenticode. Сборка без -SignUpdate, включая CI, предназначена для ручной установки.
 
+Для релиза с автообновлением загружайте установщик, ZIP, TrackBridge-SHA256SUMS.txt, TrackBridge-update.json и TrackBridge-update.sig из одной локальной подписанной сборки. Перед публикацией проверьте комплект командой с -VerifyOnly. После публикации проверьте ссылки в обоих README, запуск установщика и портативного ZIP, а также обновление с предыдущей версии с сохранением профиля.
+
 Закрытый ключ находится в %LOCALAPPDATA%\TrackBridge-Signing\publisher.dpapi и защищён Windows DPAPI текущего пользователя. Сохраните резервную копию профиля Windows с ключами DPAPI. Одного файла publisher.dpapi для переноса в другой профиль недостаточно. Не помещайте его в Git или релиз.
 
 ## Переход на новый ключ

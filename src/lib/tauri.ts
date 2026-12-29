@@ -2,6 +2,7 @@ import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
+import { version as packageVersion } from '../../package.json';
 import type {
   AppSnapshot,
   DemoScenario,
@@ -215,7 +216,7 @@ function createMockSnapshot(): AppSnapshot {
 
   return {
     view,
-    appVersion: '1.16.0',
+    appVersion: packageVersion,
     updateChecking: false,
     updateReady: false,
     updateError: null,
@@ -225,6 +226,7 @@ function createMockSnapshot(): AppSnapshot {
       { timestamp: nowTimeStr(), message: '@mira_play sent YouTube link — 5 Spotify candidates ready' },
     ],
     pendingCount: 0,
+    connecting: false,
     devicePrompt: null,
   };
 }
@@ -241,6 +243,7 @@ function broadcastMockView(): void {
   const payload: StateChangedPayload = {
     ...structuredClone(mockState.view),
     pendingCount: mockState.pendingCount,
+    connecting: mockState.connecting,
   };
   emitMock('state:changed', payload);
 }
@@ -447,6 +450,8 @@ async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
           expiresAt: Math.floor(Date.now() / 1000) + 600,
         };
         mockState.devicePrompt = prompt;
+        mockState.connecting = true;
+        broadcastMockView();
         emitMock('auth:device-prompt', prompt);
       } else {
         mockState.view.readiness.spotify = 'Ready';
@@ -457,6 +462,10 @@ async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
     }
     case 'cancel_connection':
       mockState.devicePrompt = null;
+      if (mockState.connecting) {
+        mockState.connecting = false;
+        broadcastMockView();
+      }
       emitMock('auth:device-prompt', null);
       return undefined as T;
     case 'create_reward': {
@@ -572,6 +581,13 @@ export const tauriApi = {
   },
   minimizeToTray: () => call<void>('minimize_to_tray'),
   clearLogs: () => call<void>('clear_logs'),
+  async writeClipboard(text: string): Promise<void> {
+    if (isTauriEnv()) {
+      await tauriInvoke<void>('plugin:clipboard-manager|write_text', { text });
+    } else {
+      await navigator.clipboard.writeText(text);
+    }
+  },
 
   async pickAudioFile(): Promise<string | null> {
     if (!isTauriEnv()) {
@@ -599,5 +615,23 @@ export const tauriApi = {
   async windowClose(): Promise<void> {
     if (!isTauriEnv()) return;
     await getCurrentWindow().close();
+  },
+  async windowReveal(): Promise<void> {
+    if (!isTauriEnv()) return;
+    const window = getCurrentWindow();
+    await window.unminimize();
+    await window.show();
+    await window.setFocus();
+  },
+  async windowDestroy(): Promise<void> {
+    if (!isTauriEnv()) return;
+    await getCurrentWindow().destroy();
+  },
+  async beforeWindowClose(close: () => Promise<void>): Promise<UnlistenFn> {
+    if (!isTauriEnv()) return () => {};
+    return getCurrentWindow().onCloseRequested(async (event) => {
+      event.preventDefault();
+      await close();
+    });
   },
 };

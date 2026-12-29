@@ -75,11 +75,14 @@ export const Titlebar: React.FC = () => {
     <header
       className="no-select relative z-40 grid h-[var(--titlebar-h)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-veil bg-[rgba(14,13,17,0.8)] pl-3.5 backdrop-blur-md"
     >
-      {/* LEFT: Brand Mark + Wordmark + Compact 4-Dot Status Pill [ • • • • ] ONLY */}
+      {/* LEFT: Home button, service status, and drag space */}
       <div className="flex h-full min-w-0 items-center gap-3">
-        <div
-          className="flex h-full shrink-0 items-center gap-2 text-[13.5px] font-bold tracking-[-0.02em] text-ink"
-          data-tauri-drag-region
+        <button
+          type="button"
+          aria-label={`TrackBridge, ${t.nav.live}`}
+          title={t.nav.live}
+          onClick={() => setActiveTab('live')}
+          className="-mx-1 flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-1 text-[13.5px] font-bold tracking-[-0.02em] text-ink hover:bg-[var(--btn-bg-hover)] active:bg-[var(--btn-bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent motion-safe:transition-[transform,background-color] motion-safe:duration-150 motion-safe:ease-ui-out motion-safe:active:scale-[0.96]"
         >
           <span className="inline-flex text-accent" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -90,7 +93,7 @@ export const Titlebar: React.FC = () => {
             </svg>
           </span>
           <span>TrackBridge</span>
-        </div>
+        </button>
 
         {/* 4-dot status pill ONLY (zero text label inside pill!) + hover/click Status Mini-Popover */}
         <div
@@ -229,6 +232,7 @@ export const Titlebar: React.FC = () => {
             </div>
           </div>
         </div>
+        <div className="h-full min-w-0 flex-1" data-tauri-drag-region />
       </div>
 
       {/* CENTER: Single Unified 4-Tab Nav Strip (NO dividers, NO Journal tab!) */}

@@ -24,6 +24,7 @@ export const ReviewStrip: React.FC = () => {
     clearOrderError,
     requestConfirm,
     pushToast,
+    copyText,
     nowSec,
     journalOpen,
     devicePrompt,
@@ -152,10 +153,7 @@ export const ReviewStrip: React.FC = () => {
   };
 
   const handleCopySource = () => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(activeOrder.input).catch(() => {});
-    }
-    pushToast(t.toasts.copied, 'success');
+    void copyText(activeOrder.input);
   };
 
   const handleStepOrder = (delta: number) => {

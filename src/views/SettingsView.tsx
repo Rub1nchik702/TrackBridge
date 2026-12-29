@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Copy,
   Download,
@@ -26,30 +26,34 @@ export const SettingsView: React.FC = () => {
   const {
     view,
     pendingCount,
+    connecting,
+    exitPending,
     lang,
     appVersion,
     t,
     setJournalOpen,
     updateStatus,
     checkUpdates,
+    installUpdate,
     requestConfirm,
     pushToast,
+    copyText,
+    sliderDrafts,
+    saveSlider,
+    setActiveTab,
   } = useApp();
 
   const locked = view.running;
   const busy = pendingCount > 0;
-  const connLocked = locked || busy;
+  const connLocked = locked || busy || exitPending;
 
   const [twitchId, setTwitchId] = useState(view.prefs.twitchId ?? '');
   const [spotifyId, setSpotifyId] = useState(view.prefs.spotifyId ?? '');
   const [newRewardTitle, setNewRewardTitle] = useState('');
   const [newRewardCost, setNewRewardCost] = useState(500);
   const [choiceMinutes, setChoiceMinutes] = useState(view.prefs.trackChoiceMinutes ?? 15);
-  const [skipVotes, setSkipVotes] = useState(view.prefs.skipManualVotes ?? 5);
-  const [soundVol, setSoundVol] = useState(view.prefs.requestSoundVolume ?? 25);
-
-  const skipDebounceRef = useRef<number | null>(null);
-  const volDebounceRef = useRef<number | null>(null);
+  const skipVotes = sliderDrafts.skipManualVotes?.value ?? view.prefs.skipManualVotes ?? 5;
+  const soundVol = sliderDrafts.requestSoundVolume?.value ?? view.prefs.requestSoundVolume ?? 25;
 
   useEffect(() => {
     setTwitchId(view.prefs.twitchId ?? '');
@@ -62,21 +66,6 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     setChoiceMinutes(view.prefs.trackChoiceMinutes ?? 15);
   }, [view.prefs.trackChoiceMinutes]);
-
-  useEffect(() => {
-    setSkipVotes(view.prefs.skipManualVotes ?? 5);
-  }, [view.prefs.skipManualVotes]);
-
-  useEffect(() => {
-    setSoundVol(view.prefs.requestSoundVolume ?? 25);
-  }, [view.prefs.requestSoundVolume]);
-
-  useEffect(() => {
-    return () => {
-      if (skipDebounceRef.current != null) window.clearTimeout(skipDebounceRef.current);
-      if (volDebounceRef.current != null) window.clearTimeout(volDebounceRef.current);
-    };
-  }, []);
 
   const commitPatch = async (patch: Partial<Prefs>, successMsg?: string) => {
     try {
@@ -96,10 +85,9 @@ export const SettingsView: React.FC = () => {
 
   const handleConnect = async (provider: 'twitch' | 'spotify') => {
     try {
-      await tauriApi.connectProvider(provider, {
-        twitchId: twitchId.trim(),
-        spotifyId: spotifyId.trim(),
-      });
+      await tauriApi.connectProvider(provider, provider === 'twitch'
+        ? { twitchId: twitchId.trim() }
+        : { spotifyId: spotifyId.trim() });
     } catch (err) {
       pushToast(String(err), 'danger');
     }
@@ -115,22 +103,6 @@ export const SettingsView: React.FC = () => {
     } catch (err) {
       pushToast(String(err), 'danger');
     }
-  };
-
-  const handleSkipVotesChange = (val: number) => {
-    setSkipVotes(val);
-    if (skipDebounceRef.current != null) window.clearTimeout(skipDebounceRef.current);
-    skipDebounceRef.current = window.setTimeout(() => {
-      void commitPatch({ skipManualVotes: val });
-    }, 180);
-  };
-
-  const handleVolumeChange = (val: number) => {
-    setSoundVol(val);
-    if (volDebounceRef.current != null) window.clearTimeout(volDebounceRef.current);
-    volDebounceRef.current = window.setTimeout(() => {
-      void commitPatch({ requestSoundVolume: val });
-    }, 160);
   };
 
   const handleImportAudio = async () => {
@@ -154,17 +126,12 @@ export const SettingsView: React.FC = () => {
       body: t.modals.confirmUpdateBody,
       confirmLabel: t.modals.confirmUpdateAction,
       variant: 'primary',
-      onConfirm: async () => {
-        await tauriApi.installUpdate();
-      },
+      onConfirm: installUpdate,
     });
   };
 
   const copyRedirect = () => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(SPOTIFY_REDIRECT_URI).catch(() => {});
-    }
-    pushToast(t.toasts.copied, 'success');
+    void copyText(SPOTIFY_REDIRECT_URI);
   };
 
   const twitchOk = view.account[0];
@@ -201,7 +168,7 @@ export const SettingsView: React.FC = () => {
       {/* Main 2-Column Zero-Scroll Grouped Grid */}
       <div className="grid flex-1 min-h-0 grid-cols-2 gap-3">
         {/* LEFT COLUMN: Connections + Reward + Create Reward */}
-        <section className="flex min-h-0 flex-col justify-between gap-2.5 overflow-y-auto rounded-card border border-veil bg-stage p-4">
+        <section className="flex min-h-0 flex-col gap-3 overflow-y-auto rounded-card border border-veil bg-stage p-4">
           <div className="flex items-center justify-between border-b border-veil pb-2">
             <h2 className="text-[13.5px] font-semibold text-ink">{t.settings.connectionsCard}</h2>
             <div className="flex items-center gap-1.5">
@@ -223,6 +190,22 @@ export const SettingsView: React.FC = () => {
               </button>
             </div>
           </div>
+
+          <details className="shrink-0 rounded-tile border border-veil bg-raised px-3">
+            <summary className="cursor-pointer rounded-tile py-2 text-[12px] font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+              {t.wizard.installGuide}
+            </summary>
+            <ol className="list-decimal space-y-2 pb-3 pl-5 text-[12px] leading-relaxed text-ink-muted">
+              {t.settings.firstRunSteps.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+          </details>
+
+          {(!view.account[0] || !view.account[1] || !view.prefs.reward) && (
+            <button type="button" onClick={() => setActiveTab('wizard')}
+              className="tb-btn tb-btn-primary h-8 self-start px-3 text-[12px]">
+              {t.nav.wizard}
+            </button>
+          )}
 
           {/* Twitch Client ID + Connect */}
           <div className="flex flex-col gap-1">
@@ -287,7 +270,7 @@ export const SettingsView: React.FC = () => {
           </div>
 
           {/* Save IDs + Redirect URI Copy + Cancel Connection */}
-          <div className="flex items-center justify-between gap-2 rounded-[9px] border border-[var(--border-subtle)] bg-[rgba(14,13,17,0.52)] px-2.5 py-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-[var(--border-subtle)] bg-[rgba(14,13,17,0.52)] px-2.5 py-1.5">
             <div className="min-w-0 flex items-center gap-1.5">
               <span className="shrink-0 text-[11px] text-ink-muted">{t.settings.redirectUri}:</span>
               <span className="tb-mono truncate text-[11px] text-ink">{SPOTIFY_REDIRECT_URI}</span>
@@ -305,7 +288,7 @@ export const SettingsView: React.FC = () => {
               >
                 {t.settings.saveIds}
               </button>
-              {busy && (
+              {connecting && (
                 <button
                   type="button"
                   onClick={() => void tauriApi.cancelConnection()}
@@ -342,7 +325,7 @@ export const SettingsView: React.FC = () => {
                 disabled={connLocked}
                 onClick={() =>
                   void tauriApi
-                    .refreshRewards({ twitchId: twitchId.trim(), spotifyId: spotifyId.trim() })
+                    .refreshRewards()
                     .catch((err) => pushToast(String(err), 'danger'))
                 }
                 className="tb-btn h-8 px-2.5 text-[12px]"
@@ -389,9 +372,9 @@ export const SettingsView: React.FC = () => {
         </section>
 
         {/* RIGHT COLUMN: Chat / Voting / Timeout + Notification Sound */}
-        <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
           {/* Card A: Chat, Queue & !skip Voting */}
-          <section className="flex flex-1 min-h-0 flex-col justify-between gap-2 rounded-card border border-veil bg-stage p-4">
+          <section className="flex shrink-0 flex-col gap-2.5 rounded-card border border-veil bg-stage p-4">
             <div className="flex items-center justify-between border-b border-veil pb-2">
               <h2 className="text-[13.5px] font-semibold text-ink">{t.settings.chatVotingCard}</h2>
               <span className="tb-mono text-[11px] text-ink-muted">!skip</span>
@@ -501,11 +484,17 @@ export const SettingsView: React.FC = () => {
                 type="range"
                 min={1}
                 max={99}
-                disabled={locked || Boolean(view.prefs.skipAutomatic)}
+                disabled={locked || exitPending || Boolean(view.prefs.skipAutomatic)}
                 value={skipVotes}
-                onChange={(e) => handleSkipVotesChange(Number(e.target.value))}
+                aria-label={t.settings.skipManualVotes}
+                onChange={(e) => saveSlider('skipManualVotes', Number(e.target.value))}
                 className="tb-slider w-[160px]"
               />
+                {sliderDrafts.skipManualVotes?.status === 'failed' && (
+                  <button type="button" className="tb-btn h-7 shrink-0 px-2 text-[11px]"
+                    disabled={locked || exitPending || Boolean(view.prefs.skipAutomatic)}
+                    onClick={() => saveSlider('skipManualVotes', skipVotes)}>{t.settings.apply}</button>
+                )}
             </div>
           </section>
 
@@ -542,10 +531,17 @@ export const SettingsView: React.FC = () => {
                   type="range"
                   min={0}
                   max={40}
+                  disabled={exitPending}
                   value={soundVol}
-                  onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                  aria-label={t.settings.soundVolume}
+                  onChange={(e) => saveSlider('requestSoundVolume', Number(e.target.value))}
                   className="tb-slider w-[125px]"
                 />
+                {sliderDrafts.requestSoundVolume?.status === 'failed' && (
+                  <button type="button" className="tb-btn h-7 shrink-0 px-2 text-[11px]"
+                    disabled={exitPending}
+                    onClick={() => saveSlider('requestSoundVolume', soundVol)}>{t.settings.apply}</button>
+                )}
                 <button
                   type="button"
                   onClick={() =>

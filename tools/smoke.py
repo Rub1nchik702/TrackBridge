@@ -9,7 +9,7 @@ Modeled after Merno's tools/smoke.py discipline:
 
 Usage:
   python tools/smoke.py
-  python tools/smoke.py --release-dir dist-release --expected-version 1.16.0
+  python tools/smoke.py --release-dir dist-release --expected-version 1.16.1
 """
 import argparse
 import base64
@@ -354,7 +354,17 @@ def check_ui_in_chrome(dist_dir: Path):
             try:
                 cdp.call("Runtime.enable")
                 cdp.call("Log.enable")
-                time.sleep(1.0)
+                def wait_for_ui(expression, message):
+                    for _ in range(50):
+                        if cdp.eval(expression):
+                            return
+                        time.sleep(0.1)
+                    raise AssertionError(message)
+
+                wait_for_ui(
+                    "document.querySelectorAll('header nav button').length === 4",
+                    "Main navigation did not render",
+                )
 
                 check_js = """(() => {
                   const de = document.documentElement;
@@ -389,12 +399,77 @@ def check_ui_in_chrome(dist_dir: Path):
 
                 # Open Event Log modal from Settings
                 cdp.eval("document.querySelectorAll('header nav button')[2]?.click()")
-                time.sleep(0.15)
-                cdp.eval(
-                    "Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Открыть журнал'))?.click()"
+                journal_button = (
+                    "Array.from(document.querySelectorAll('main button'))"
+                    ".find(b => b.textContent.includes('Открыть журнал'))"
                 )
-                time.sleep(0.2)
-                assert cdp.eval("Boolean(document.querySelector('[role=\"dialog\"]'))"), "Journal modal failed to open"
+                wait_for_ui(f"Boolean({journal_button})", "Settings did not show the journal button")
+                cdp.eval(
+                    f"{journal_button}.click()"
+                )
+                wait_for_ui("Boolean(document.querySelector('[role=\"dialog\"]'))", "Journal modal failed to open")
+
+                cdp.eval("""(() => {
+                    Object.defineProperty(navigator, 'clipboard', {
+                        configurable: true,
+                        value: {writeText: async () => { throw new Error('Clipboard denied'); }}
+                    });
+                    [...document.querySelectorAll('[role="dialog"] button')]
+                        .find(button => button.textContent.includes('Копировать')).click();
+                })()""")
+                assert cdp.eval(
+                    "document.body.innerText.includes('Не удалось скопировать в буфер обмена')"
+                ), "Clipboard failure did not show an error"
+                assert not cdp.eval(
+                    "document.body.innerText.includes('Журнал событий скопирован')"
+                ), "Clipboard failure incorrectly showed a success message"
+                cdp.eval("delete navigator.clipboard")
+
+                cdp.eval("""(() => {
+                    document.querySelector('[role="dialog"] button').click();
+                    [...document.querySelectorAll('main button')].find(
+                        button => button.textContent.includes('Остановить')
+                    ).click();
+                })()""")
+                time.sleep(0.15)
+                cdp.eval("""(() => {
+                    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                    const ranges = [...document.querySelectorAll('main input[type=range]')];
+                    for (const [range, value] of [[ranges[0], '27'], [ranges[1], '34']]) {
+                        set.call(range, value);
+                        range.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    document.querySelectorAll('header nav button')[0].click();
+                })()""")
+                progress = "Number(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow'))"
+                wait_for_ui(f"{progress} > 0", "Playback progress did not render")
+                first = cdp.eval(progress)
+                wait_for_ui(f"{progress} > {first}", "Playback progress did not advance while playing")
+                before_switch = cdp.eval(progress)
+                cdp.eval("document.querySelectorAll('header nav button')[2].click()")
+                wait_for_ui(
+                    "[...document.querySelectorAll('main input[type=range]')].map(input => input.value).join(',') === '27,34'",
+                    "Slider changes were lost after switching tabs",
+                )
+                cdp.eval("document.querySelectorAll('header nav button')[0].click()")
+                wait_for_ui(f"{progress} > 0", "Playback progress did not render after returning to Live")
+                assert cdp.eval(progress) >= before_switch, "Playback progress jumped backwards after switching tabs"
+
+                cdp.eval("document.querySelector('header button[title=\"RU / EN\"]').click()")
+                time.sleep(0.15)
+                assert cdp.eval("document.documentElement.lang") == "en"
+                for w, h in ((1280, 840), (1020, 700)):
+                    cdp.call("Emulation.setDeviceMetricsOverride",
+                             {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
+                    for idx, heading in ((2, "TrackBridge Settings"), (3, "Setup Wizard")):
+                        cdp.eval(f"document.querySelectorAll('header nav button')[{idx}].click()")
+                        time.sleep(0.15)
+                        res = cdp.eval(check_js)
+                        assert not res["scrollY"] and not res["scrollX"] and not res["clipped"], (w, heading, res)
+                        if idx == 3:
+                            assert cdp.eval(
+                                "document.querySelector('main').innerText.includes('Installation and first run')"
+                            ), "The wizard is missing the installation link"
 
                 errors = [
                     e

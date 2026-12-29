@@ -6,13 +6,13 @@
 
 # TrackBridge
 
-**Windows · 1.16.0 · автор Rub1nchik**
+**Windows · 1.16.1 · автор Rub1nchik**
 
 [English](README.md) · **Русский**
 
 Заказы музыки за баллы Twitch → ваша очередь Spotify. Зритель отправляет ссылку, приложение добавляет найденный трек, не прерывая текущую песню.
 
-**[Скачать установщик (1.16.0)](https://github.com/Rub1nchik702/TrackBridge/releases/latest/download/TrackBridge-1.16.0-setup.exe)** · **[Скачать портативный ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/latest/download/TrackBridge-1.16.0-win.zip)** · **[Настройка со скриншотами](docs/GUIDE.ru.md#настройка-по-шагам)** · [Сообщить об ошибке](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
+**[Скачать установщик (1.16.1)](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.16.1/TrackBridge-1.16.1-setup.exe)** · **[Скачать портативный ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.16.1/TrackBridge-1.16.1-win.zip)** · **[Настройка со скриншотами](docs/GUIDE.ru.md#настройка-по-шагам)** · [Сообщить об ошибке](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
 
 ![TrackBridge 1.16.0 — главный экран «Эфир» с 5 кандидатами Spotify](assets/overview-1.16.0-ru.png)
 
@@ -48,9 +48,11 @@
 
 ## Быстрый запуск
 
-1. Скачайте и запустите **[TrackBridge-1.16.0-setup.exe](https://github.com/Rub1nchik702/TrackBridge/releases/latest/download/TrackBridge-1.16.0-setup.exe)** (или распакуйте **[TrackBridge-1.16.0-win.zip](https://github.com/Rub1nchik702/TrackBridge/releases/latest/download/TrackBridge-1.16.0-win.zip)**, оставив `WebView2Loader.dll` рядом с `TrackBridge.exe`).
-2. Откройте **Мастер настройки** в верхней панели (или кликните по 4 точкам статуса слева). Подключите Twitch и Spotify, выберите или создайте награду за баллы и проверьте плеер. Поля для приложений разработчика показаны в [инструкции](docs/GUIDE.ru.md#настройка-по-шагам).
-3. Вернитесь на вкладку **Эфир** и нажмите **Запустить**. Дождитесь зелёного статуса **В эфире**.
+1. **Установка.** Скачайте [установщик для Windows](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.16.1/TrackBridge-1.16.1-setup.exe), пройдите установку и откройте TrackBridge через меню «Пуск». Для запуска без установки [скачайте ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.16.1/TrackBridge-1.16.1-win.zip), распакуйте его целиком в папку с правами на запись и откройте `TrackBridge.exe` из этой папки.
+2. **Подключение.** В **Мастере настройки** введите Twitch Client ID и подключите канал, затем введите Spotify Client ID и подключите Spotify. Скопируйте Redirect URI из шага Spotify в настройки приложения Spotify Developer Dashboard. Выберите награду с текстовым вводом и включите трек в Spotify на ПК, затем проверьте плеер.
+3. **Первый заказ.** На вкладке **Эфир** нажмите **Запустить** и дождитесь статуса **В эфире**. Отправьте пробную ссылку Spotify через выбранную награду и проверьте, что трек появился в очереди.
+
+Подробности и скриншоты доступны в [инструкции по установке и настройке](docs/GUIDE.ru.md#установка-и-запуск).
 
 Требуются Windows 10/11 (WebView2), Spotify Premium и пользовательские награды за баллы на Twitch. Каждый стример использует Client ID собственных приложений разработчика.
 

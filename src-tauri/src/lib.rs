@@ -69,10 +69,11 @@ fn setup_tray(app: &mut App<Wry>, lang: &str) -> tauri::Result<bridge::TrayMenuI
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray_open" => restore_main_window(app),
             "tray_quit" => {
-                if let Some(handle) = app.try_state::<bridge::EngineHandle>() {
-                    handle.shutdown();
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.close();
+                } else {
+                    app.exit(0);
                 }
-                app.exit(0);
             }
             _ => {}
         })

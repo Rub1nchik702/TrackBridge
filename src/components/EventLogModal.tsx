@@ -3,7 +3,7 @@ import { Copy, Trash2, X } from 'lucide-react';
 import { useApp } from '../store/appStore';
 
 export const EventLogModal: React.FC = () => {
-  const { journalOpen, setJournalOpen, logs, clearLogs, t, pushToast } = useApp();
+  const { journalOpen, setJournalOpen, logs, clearLogs, t, copyText } = useApp();
   const [autoScroll, setAutoScroll] = useState(true);
   const feedRef = useRef<HTMLDivElement | null>(null);
 
@@ -27,10 +27,7 @@ export const EventLogModal: React.FC = () => {
 
   const handleCopy = () => {
     const text = logs.map((entry) => `[${entry.timestamp}] ${entry.message}`).join('\n');
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-    }
-    pushToast(t.toasts.logsCopied, 'success');
+    void copyText(text, t.toasts.logsCopied);
   };
 
   return (
