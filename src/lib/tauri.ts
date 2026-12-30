@@ -178,6 +178,7 @@ function createMockSnapshot(): AppSnapshot {
       { id: 'rw-2', title: 'Song Request VIP', cost: 1500, is_enabled: true, is_user_input_required: true },
     ],
     running: true,
+    intake: 'open',
     connected: true,
     device: 'DESKTOP-STUDIO',
     player: {
@@ -265,6 +266,10 @@ async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
       mockState.view.running = true;
       mockState.view.connected = true;
       pushMockLog('Приём заказов запущен / Request reception started');
+      broadcastMockView();
+      return undefined as T;
+    case 'set_intake_paused':
+      mockState.view.intake = args?.paused ? 'manual' : 'open';
       broadcastMockView();
       return undefined as T;
     case 'stop_reception':
@@ -537,6 +542,7 @@ export const tauriApi = {
   getState: () => call<AppSnapshot>('get_state'),
   setPrefs: (patch: Partial<Prefs>) => call<void>('set_prefs', { patch }),
   startReception: () => call<void>('start_reception'),
+  setIntakePaused: (paused: boolean) => call<void>('set_intake_paused', { paused }),
   stopReception: () => call<void>('stop_reception'),
   connectProvider: (
     provider: 'twitch' | 'spotify',

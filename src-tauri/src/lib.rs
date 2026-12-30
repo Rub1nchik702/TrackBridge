@@ -6,6 +6,7 @@ mod language;
 mod orders;
 mod player;
 mod profile;
+mod queue;
 mod runtime;
 mod sound;
 mod update;
@@ -145,6 +146,7 @@ fn run_app() -> Result<()> {
             bridge::get_state,
             bridge::set_prefs,
             bridge::start_reception,
+            bridge::set_intake_paused,
             bridge::stop_reception,
             bridge::connect_provider,
             bridge::cancel_connection,

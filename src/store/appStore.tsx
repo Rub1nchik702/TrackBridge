@@ -42,6 +42,7 @@ const EMPTY_VIEW: View = {
   orders: [],
   rewards: [],
   running: false,
+  intake: 'unknown',
   connected: false,
   device: '',
   player: null,

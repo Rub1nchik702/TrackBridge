@@ -51,7 +51,7 @@
   }
 }
 
-/* Tabular mono strictly for timecodes, durations, ETAs, vote ratios, and log lines */
+/* Reserve monospace for timestamps, vote ratios, and verification codes. */
 .tb-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -289,6 +289,56 @@
   }
 }
 
+/* Sliding active tab indicator inside Titlebar nav */
+.tb-nav-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background-color: rgba(246, 243, 238, 0.13);
+  box-shadow: inset 0 1px 0 rgba(246, 243, 238, 0.08);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tb-nav-indicator[data-animated='true'] {
+  transition:
+    transform var(--dur-modal) var(--ease-out),
+    width var(--dur-modal) var(--ease-out);
+}
+
+/* Directional view transition when switching main tabs */
+.tb-view-enter[data-dir='forward'] {
+  animation: tb-view-from-right var(--dur-modal) var(--ease-out) both;
+}
+
+.tb-view-enter[data-dir='backward'] {
+  animation: tb-view-from-left var(--dur-modal) var(--ease-out) both;
+}
+
+@keyframes tb-view-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tb-view-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 /* Status Mini-Popover (trigger-anchored top-left) */
 .tb-popover {
   transform-origin: top left;
@@ -381,6 +431,16 @@
   .tb-modal-card {
     animation-name: tb-fade-only;
     animation-duration: 140ms;
+  }
+
+  .tb-view-enter[data-dir='forward'],
+  .tb-view-enter[data-dir='backward'] {
+    animation-name: tb-fade-only;
+    animation-duration: 140ms;
+  }
+
+  .tb-nav-indicator[data-animated='true'] {
+    transition: none;
   }
 
   .tb-popover {

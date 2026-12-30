@@ -369,6 +369,12 @@ fn spawn_reply_pump(
                             sync_tray_language(&tray, &lang);
                         }
                     }
+                    Reply::OrderProgress(orders, queue) => {
+                        let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+                        st.view.orders = orders;
+                        st.view.queue = queue;
+                        let _ = app.emit(EVENT_STATE_CHANGED, st.state_payload());
+                    }
                     Reply::Log(raw) => {
                         let entry = {
                             let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
@@ -532,6 +538,15 @@ pub async fn set_prefs(
 #[tauri::command]
 pub fn start_reception(app: AppHandle, handle: State<'_, EngineHandle>) -> Result<(), String> {
     handle.send_cmd(&app, Cmd::Start)
+}
+
+#[tauri::command]
+pub fn set_intake_paused(
+    app: AppHandle,
+    handle: State<'_, EngineHandle>,
+    paused: bool,
+) -> Result<(), String> {
+    handle.send_cmd(&app, Cmd::PauseIntake(paused))
 }
 
 #[tauri::command]

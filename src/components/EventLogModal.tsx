@@ -100,10 +100,10 @@ export const EventLogModal: React.FC = () => {
           ) : (
             logs.map((entry, idx) => (
               <div key={`${entry.timestamp}-${idx}`} className="flex items-baseline gap-3 text-[12px] leading-relaxed">
-                <span className="tb-mono shrink-0 text-[11px] text-ink-subtle">
+                <span className="tb-mono shrink-0 text-[11.5px] text-ink-subtle">
                   {entry.timestamp}
                 </span>
-                <span className="tb-mono break-words text-[11.5px] text-ink">
+                <span className="min-w-0 break-words text-ink">
                   {entry.message}
                 </span>
               </div>

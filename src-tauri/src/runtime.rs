@@ -4,6 +4,7 @@ use crate::{
     orders,
     player::Player,
     profile::*,
+    queue::{Intake, Queue, QueueChat},
     sound,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -58,6 +59,8 @@ pub struct Readiness {
 
 #[derive(Clone, Default, serde::Serialize)]
 pub struct View {
+    pub intake: Intake,
+    pub queue: Queue,
     pub prefs: Value,
     pub orders: Vec<Value>,
     pub rewards: Vec<Value>,
@@ -182,6 +185,7 @@ pub enum Cmd {
     CheckReward,
     CheckSetup,
     Start,
+    PauseIntake(bool),
     Stop,
     Skip,
     Reset,
@@ -198,6 +202,7 @@ pub enum Cmd {
 }
 pub enum Reply {
     State(View),
+    OrderProgress(Vec<Value>, Queue),
     Log(String),
     SetupFailed(String),
     OrderActionFailed(String, String),
@@ -215,6 +220,10 @@ pub struct Engine {
     session: Option<(Cancel, Receiver<Event>)>,
     connected: bool,
     next_poll: i64,
+    next_reward: i64,
+    intake: Intake,
+    queue_chat: QueueChat,
+    opened_at_capacity: bool,
     next_player: i64,
     next_count: i64,
     next_validate: i64,
@@ -234,6 +243,10 @@ impl Engine {
             session: None,
             connected: false,
             next_poll: 0,
+            next_reward: 0,
+            intake: Intake::Unknown,
+            queue_chat: QueueChat::default(),
+            opened_at_capacity: false,
             next_player: 0,
             next_count: 0,
             next_validate: 0,
@@ -258,6 +271,7 @@ impl Engine {
             return View {
                 prefs: json!({"language":self.p.v["language"], "broadcaster":DEMO_CHANNEL, "trackChoiceMinutes":DEMO_CHOICE_MINUTES}),
                 orders: demo.orders.clone(),
+                queue: Queue::from_orders(&demo.orders, DEMO_CHANNEL, &Player::default()),
                 demo: true,
                 ..View::default()
             };
@@ -268,12 +282,15 @@ impl Engine {
             "orders",
             "recentReceipts",
             "quotaArchive",
+            "limitPause",
             "twitch",
             "spotify",
         ] {
             prefs.as_object_mut().unwrap().remove(k);
         }
         View {
+            intake: self.intake,
+            queue: Queue::snapshot(&self.p, &self.player),
             prefs,
             orders,
             rewards: self.rewards.clone(),
@@ -341,6 +358,8 @@ impl Engine {
         result
     }
     fn check_reward(&mut self) -> Result<()> {
+        self.intake = Intake::Unknown;
+        self.next_reward = now() + 30;
         ensure!(
             !s(&self.p.v, "reward").is_empty(),
             "Выберите награду / Select a reward"
@@ -357,6 +376,7 @@ impl Engine {
         let reward = match result {
             Ok(reward) => reward,
             Err(error) => {
+                self.next_reward = now() + retry(&error).max(15);
                 self.readiness.reward = match status(&error) {
                     404 => CheckState::RewardUnavailable,
                     _ => CheckState::from_error(&error),
@@ -374,7 +394,102 @@ impl Engine {
             self.readiness.reward = CheckState::RewardSettings;
             bail!("Проверьте параметры награды / Check reward settings");
         }
+        let owned = self.p.v["limitPause"]["reward"] == self.p.v["reward"]
+            && self.p.v["limitPause"]["broadcaster"] == self.p.v["broadcaster"];
+        self.intake = if !b(&reward, "is_enabled") {
+            Intake::Disabled
+        } else if !b(&reward, "is_paused") {
+            Intake::Open
+        } else if owned {
+            Intake::Limit
+        } else {
+            Intake::Manual
+        };
+        if owned && self.intake != Intake::Limit {
+            self.p.v["limitPause"] = Value::Null;
+            self.p.save()?;
+        }
         self.readiness.reward = CheckState::Ready;
+        Ok(())
+    }
+    fn set_intake(&mut self, target: Intake) -> Result<()> {
+        ensure!(
+            self.session.is_some(),
+            "Сначала запустите эфир / Start the session first"
+        );
+        ensure!(
+            matches!(self.intake, Intake::Open | Intake::Manual | Intake::Limit),
+            "Проверьте награду Twitch / Check the Twitch reward"
+        );
+        let paused = target != Intake::Open;
+        if paused != (self.intake != Intake::Open) {
+            let path = format!(
+                "channel_points/custom_rewards?broadcaster_id={}&id={}",
+                enc(s(&self.p.v, "broadcaster")),
+                enc(s(&self.p.v, "reward"))
+            );
+            self.intake = Intake::Unknown;
+            let response = self
+                .a
+                .call(
+                    &mut self.p,
+                    false,
+                    "PATCH",
+                    &path,
+                    Some(json!({"is_paused": paused})),
+                )
+                .and_then(|data| {
+                    ensure!(
+                        rows(&data)?.first().is_some_and(|reward| {
+                            reward["id"] == self.p.v["reward"]
+                                && reward["is_paused"].as_bool() == Some(paused)
+                        }),
+                        "Twitch не подтвердил изменение награды / Twitch did not confirm the change"
+                    );
+                    Ok(())
+                });
+            if let Err(error) = response {
+                self.next_reward = now() + retry(&error).max(5);
+                self.readiness.reward = CheckState::from_error(&error);
+                return Err(error);
+            }
+        }
+        self.intake = target;
+        self.p.v["limitPause"] = if target == Intake::Limit {
+            json!({"broadcaster":self.p.v["broadcaster"],"reward":self.p.v["reward"]})
+        } else {
+            Value::Null
+        };
+        self.p.save()
+    }
+
+    fn sync_intake(&mut self) -> Result<()> {
+        let refreshed = now() >= self.next_reward;
+        if refreshed {
+            self.check_reward()?;
+        }
+        let limit = n(&self.p.v, "queueLimitMinutes") * 60_000;
+        if self.intake != Intake::Limit && (limit == 0 || self.intake != Intake::Open) {
+            return Ok(());
+        }
+        let total = Queue::snapshot(&self.p, &self.player).total_ms;
+        if total < limit {
+            self.opened_at_capacity = false;
+        }
+        let resume = limit - (limit / 2).min(300_000);
+        let target = match self.intake {
+            Intake::Open if total >= limit && !self.opened_at_capacity => Intake::Limit,
+            Intake::Limit if limit == 0 || total <= resume => Intake::Open,
+            _ => return Ok(()),
+        };
+        // Never take ownership of a pause made outside TrackBridge.
+        let previous = self.intake;
+        if !refreshed {
+            self.check_reward()?;
+        }
+        if self.intake == previous {
+            self.set_intake(target)?;
+        }
         Ok(())
     }
     fn check_setup(&mut self) -> Result<()> {
@@ -405,6 +520,8 @@ impl Engine {
         ensure!(self.session.is_none(), "Already running");
         self.check_setup()?;
         self.next_poll = 0;
+        self.next_player = 0;
+        self.opened_at_capacity = false;
         self.next_validate = now() + 3500;
         self.socket();
         Ok(())
@@ -470,6 +587,7 @@ impl Engine {
                         });
                     }
                     order["status"] = json!("done");
+                    order["queuedAt"] = json!(chrono::Utc::now().timestamp_millis());
                     order["note"] = json!("");
                 }
                 Cmd::Resolve(id, false) => {
@@ -539,6 +657,13 @@ impl Engine {
                                 "Invalid viewer limit"
                             );
                         }
+                        "queueLimitMinutes" => {
+                            ensure!(self.session.is_none(), "Stop first");
+                            ensure!(
+                                val.as_i64().is_some_and(|m| (0..=1440).contains(&m)),
+                                "Invalid queue limit"
+                            );
+                        }
                         "trackChoiceMinutes" => ensure!(
                             val.as_i64().is_some_and(|m| (0..=1440).contains(&m)),
                             "Invalid selection timeout"
@@ -560,6 +685,7 @@ impl Engine {
                     self.readiness.twitch = CheckState::Unchecked;
                 }
                 if twitch_changed || reward_changed {
+                    self.intake = Intake::Unknown;
                     self.readiness.reward = CheckState::Unchecked;
                 }
                 if spotify_changed {
@@ -593,6 +719,7 @@ impl Engine {
             }
             Cmd::Rewards => self.rewards = self.a.rewards(&mut self.p)?,
             Cmd::Create(title, cost) => {
+                ensure!(self.session.is_none(), "Stop first");
                 ensure!(!title.trim().is_empty() && cost > 0, "Invalid reward");
                 self.a.validate(&mut self.p)?;
                 let path = format!(
@@ -613,6 +740,11 @@ impl Engine {
                 self.check_setup()?
             }
             Cmd::Start => self.start()?,
+            Cmd::PauseIntake(paused) => {
+                self.check_reward()?;
+                self.set_intake(if paused { Intake::Manual } else { Intake::Open })?;
+                self.opened_at_capacity = !paused;
+            }
             Cmd::Stop => self.stop(),
             Cmd::Reset => self.player.voters.clear(),
             Cmd::Skip => self.player.skip(&self.a, &mut self.p)?,
@@ -666,6 +798,10 @@ impl Engine {
                 let o = self.p.v["orders"][i].clone();
                 self.a.mark(&mut self.p, &o, added)?;
                 self.p.v["orders"][i]["refundPending"] = json!(!added);
+                if added && self.p.v["orders"][i]["queuedAt"].is_null() {
+                    self.p.v["orders"][i]["queuedAt"] =
+                        json!(chrono::Utc::now().timestamp_millis());
+                }
                 self.p.v["orders"][i]["status"] = json!(if added { "done" } else { "canceled" });
                 self.p.save()?
             }
@@ -703,13 +839,28 @@ impl Engine {
                     self.log(format!("Twitch · {}", s(&v, "user_name")))
                 }
             }
-            Event::Message(v) => self.player.command(&self.a, &mut self.p, &v)?,
+            Event::Message(v) => {
+                if !self
+                    .queue_chat
+                    .handle(&self.a, &mut self.p, &self.player, self.intake, &v)?
+                {
+                    self.player.command(&self.a, &mut self.p, &v)?;
+                }
+            }
         }
         Ok(())
     }
     fn process_due(&mut self, index: usize) -> Result<()> {
         let playing = (!self.player.uri().is_empty()).then(|| self.player.data["item"].clone());
-        match orders::process_with_playing(&self.a, &mut self.p, index, playing.as_ref()) {
+        let progress = |profile: &Profile| {
+            let _ = self.tx.send(Reply::OrderProgress(
+                profile.v["orders"].as_array().unwrap().clone(),
+                Queue::snapshot(profile, &self.player),
+            ));
+        };
+        let was_pending = self.p.v["orders"][index]["status"] == "pending";
+        match orders::process_with_playing(&self.a, &mut self.p, index, playing.as_ref(), progress)
+        {
             Ok(Some(warning)) => self.log(warning),
             Ok(None) => (),
             Err(e) => {
@@ -719,6 +870,9 @@ impl Engine {
                 orders::defer(&mut self.p, index, &e)?;
                 self.log(describe(&e));
             }
+        }
+        if was_pending && !self.p.v["orders"][index]["queuedAt"].is_null() {
+            self.opened_at_capacity = false;
         }
         Ok(())
     }
@@ -772,6 +926,15 @@ impl Engine {
             self.process_due(i)?;
             changed = true
         }
+        if changed || t >= self.next_reward {
+            if let Err(error) = self.sync_intake() {
+                if error.is::<SaveError>() {
+                    return Err(error);
+                }
+                self.log(describe(&error));
+            }
+            changed = true;
+        }
         if t >= self.next_count {
             self.next_count = t + 30;
             if self.player.count(&self.a, &mut self.p).is_err() {
@@ -818,6 +981,7 @@ impl Engine {
                             | Cmd::CheckReward
                             | Cmd::CheckSetup
                             | Cmd::Start
+                            | Cmd::PauseIntake(_)
                             | Cmd::Skip
                             | Cmd::Import(..)
                             | Cmd::Set(_)

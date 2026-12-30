@@ -13,16 +13,7 @@ import { tauriApi } from '../lib/tauri';
 import { getOrderDeadlineSec, isOrderReviewable, useApp } from '../store/appStore';
 import type { Order } from '../types/trackbridge';
 
-type FilterOption =
-  | 'all'
-  | 'needs_review'
-  | 'done'
-  | 'played'
-  | 'pending'
-  | 'sending'
-  | 'queued'
-  | 'reject'
-  | 'canceled';
+type FilterOption = 'all' | 'played' | 'reject' | 'canceled';
 
 export const LiveDeskView: React.FC = () => {
   const {
@@ -30,12 +21,14 @@ export const LiveDeskView: React.FC = () => {
     lang,
     t,
     nowSec,
+    pendingCount,
     playbackAnchor,
     interpolatedProgressMs,
     setFocusedReviewOrderId,
     pushToast,
   } = useApp();
 
+  const [history, setHistory] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<FilterOption>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -52,74 +45,60 @@ export const LiveDeskView: React.FC = () => {
   const trackAlbum = playerItem?.album?.name || '';
   const durationMs = playerItem?.duration_ms ?? 0;
 
-  // Match active Spotify track to its viewer requester if present in orders
-  const currentRequester = useMemo(() => {
-    const activeUri = playerItem?.uri;
-    if (!activeUri) return null;
-    const match = view.orders.find(
-      (o) =>
-        !o.historyHidden &&
-        (o.uri === activeUri || o.input.includes(activeUri.replace('spotify:track:', '')))
-    );
-    return match?.user ?? null;
-  }, [playerItem?.uri, view.orders]);
-
-  const activeDeviceLabel =
-    view.player?.device?.name || view.device || t.live.noDevice;
-
-  // Compute visible queue/history rows + cumulative ETA (reviewable orders always visible!)
-  const visibleOrders = useMemo(
-    () => view.orders.filter((o) => !o.historyHidden || isOrderReviewable(o)),
-    [view.orders]
-  );
+  const currentId = view.queue?.currentId;
+  const currentRequester = view.orders.find((order) => order.id === currentId)?.user;
+  const activeDeviceLabel = view.player?.device?.name || view.device || t.live.noDevice;
+  const limit = view.prefs.queueLimitMinutes ?? 0;
 
   const queueMetrics = useMemo(() => {
-    const remainingNowMs = Math.max(0, durationMs - interpolatedProgressMs);
-    let offsetMs = remainingNowMs;
-    let totalQueuedMs = 0;
-    let activeCount = 0;
-
-    const withEta = visibleOrders.map((order) => {
-      const isQueued = order.status === 'done' && !order.played;
-      const isPending =
-        order.status === 'pending' ||
-        order.status === 'sending' ||
-        order.status === 'queued';
-      let eta = '—';
-      if (isQueued || isPending) {
-        activeCount += 1;
-        eta = `+${formatMs(offsetMs)}`;
-        const dur = order.trackDurationMs ?? 210000;
-        offsetMs += dur;
-        totalQueuedMs += dur;
-      }
-      return { order, eta };
+    const waiting = view.queue?.waitingIds ?? view.orders
+      .filter((o) => !o.historyHidden && !o.played && ['done', 'queued'].includes(o.status))
+      .map((o) => o.id);
+    const positions = new Map(waiting.map((id, i) => [id, i + 1]));
+    const orders = view.orders.filter((order) => {
+      if (isOrderReviewable(order)) return !history;
+      if (order.historyHidden || order.id === currentId) return false;
+      const archived = order.played || order.status === 'reject' || order.status === 'canceled';
+      if (history) return archived;
+      return !archived && (positions.has(order.id) || order.status === 'pending' || order.status === 'sending');
     });
-
-    const q = search.trim().toLowerCase();
-    const filtered = withEta.filter(({ order }) => {
-      if (statusFilter !== 'all') {
-        if (statusFilter === 'needs_review') {
-          if (!isOrderReviewable(order)) return false;
-        } else if (statusFilter === 'played') {
-          if (!order.played) return false;
-        } else if (statusFilter === 'done') {
-          if (order.status !== 'done' || order.played) return false;
-        } else if (order.status !== statusFilter) {
-          return false;
-        }
+    if (history) {
+      orders.reverse();
+    } else {
+      orders.sort((a, b) => (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity));
+    }
+    const query = search.trim().toLowerCase();
+    const remaining = Math.max(0, durationMs - interpolatedProgressMs);
+    let offset = remaining;
+    const rows = orders.map((order) => {
+      const position = positions.get(order.id);
+      const eta = position ? `≈${formatMs(offset)}` : '—';
+      if (position) offset += order.trackDurationMs || 210000;
+      return { order, position, eta };
+    }).filter(({ order }) => {
+      if (history && statusFilter === 'played' && !order.played) return false;
+      if (history && statusFilter !== 'all' && statusFilter !== 'played' && order.status !== statusFilter) {
+        return false;
       }
-      if (!q) return true;
-      return (
-        (order.user || '').toLowerCase().includes(q) ||
-        (order.trackTitle || '').toLowerCase().includes(q) ||
-        (order.trackArtist || '').toLowerCase().includes(q) ||
-        (order.input || '').toLowerCase().includes(q)
-      );
+      return !query || [order.user, order.trackTitle, order.trackArtist, order.input]
+        .some((value) => value?.toLowerCase().includes(query));
     });
+    const elapsed = currentId ? Math.max(0, interpolatedProgressMs - (view.player?.progress_ms ?? 0)) : 0;
+    const total = view.queue ? Math.max(0, view.queue.totalMs - elapsed) : offset - remaining;
+    return { rows, total, count: waiting.length, empty: orders.length === 0 };
+  }, [view, currentId, durationMs, interpolatedProgressMs, history, statusFilter, search]);
 
-    return { rows: filtered, totalQueuedMs, activeCount };
-  }, [visibleOrders, durationMs, interpolatedProgressMs, search, statusFilter]);
+  const switchList = (next: boolean) => {
+    if (history === next) return;
+    setHistory(next);
+    setSearch('');
+    setStatusFilter('all');
+    setSelectedIds([]);
+  };
+
+  const changeIntake = (paused: boolean) => {
+    void tauriApi.setIntakePaused(paused).catch((err) => pushToast(String(err), 'danger'));
+  };
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const validSelectedIds = useMemo(
@@ -283,25 +262,56 @@ export const LiveDeskView: React.FC = () => {
                   </span>
                 </>
               )}
-              <span className="inline-flex h-[21px] max-w-[180px] items-center gap-1.5 truncate rounded-full border border-veil bg-[rgba(14,13,17,0.55)] px-2.5 text-[11px] text-ink-muted">
+              <span className="inline-flex h-[21px] max-w-[180px] items-center gap-1.5 truncate rounded-full border border-veil bg-[rgba(14,13,17,0.55)] px-2.5 text-[11.5px] text-ink-muted">
                 <MonitorSpeaker className="h-3 w-3 shrink-0 text-accent" />
                 <span className="truncate">{activeDeviceLabel}</span>
               </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {view.running && !view.demo && (
+                <>
+                  {view.intake === 'disabled' && (
+                    <span className="text-[12px] text-warn">{t.live.intakeDisabled}</span>
+                  )}
+                  {view.intake === 'unknown' && (
+                    <button type="button" disabled={pendingCount > 0}
+                      onClick={() => void tauriApi.checkReward().catch((err) => pushToast(String(err), 'danger'))}
+                      className="tb-btn tb-btn-warn h-7 px-3 text-[12px]">
+                      {t.live.intakeUnknown}
+                    </button>
+                  )}
+                  {view.intake === 'limit' && (
+                    <>
+                      <span className="text-[12px] text-warn">{t.live.intakeLimit}</span>
+                      <button type="button" disabled={pendingCount > 0} onClick={() => changeIntake(true)}
+                        className="tb-btn h-7 px-3 text-[12px]">
+                        {t.live.keepClosed}
+                      </button>
+                    </>
+                  )}
+                  {view.intake === 'manual' && (
+                    <span className="text-[12px] text-warn">{t.live.intakeManual}</span>
+                  )}
+                  {(view.intake === 'open' || view.intake === 'manual') && (
+                    <button type="button" disabled={pendingCount > 0}
+                      onClick={() => changeIntake(view.intake === 'open')}
+                      className="tb-btn h-7 px-3 text-[12px]">
+                      {view.intake === 'open' ? t.live.closeRequests : t.live.openRequests}
+                    </button>
+                  )}
+                </>
+              )}
               {!view.running && !view.demo && (
-                <button
-                  type="button"
-                  onClick={() => void handleEnterDemo()}
-                  className="tb-btn h-7 px-3 text-[12px]"
-                >
+                <button type="button" onClick={() => void handleEnterDemo()}
+                  className="tb-btn h-7 px-3 text-[12px]">
                   {t.live.demo}
                 </button>
               )}
               {!view.demo && (
                 <button
                   type="button"
+                  disabled={pendingCount > 0}
                   onClick={() => void handleToggleReception()}
                   className={[
                     'tb-btn h-7 px-3.5 text-[12px]',
@@ -339,6 +349,7 @@ export const LiveDeskView: React.FC = () => {
           </div>
 
           <PlaybackProgress
+            key={playerItem?.uri ?? playerItem?.name}
             anchor={playbackAnchor}
             label={t.live.nowPlaying}
           />
@@ -347,7 +358,7 @@ export const LiveDeskView: React.FC = () => {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <div className="inline-flex h-[28px] items-center gap-2 rounded-full border border-veil bg-[rgba(14,13,17,0.65)] px-3 text-[12px]">
-                <span className="tb-mono text-ink-muted">!skip</span>
+                <span className="font-medium text-ink-muted">!skip</span>
                 {votingEnabled ? (
                   view.threshold === 0 && view.prefs.skipAutomatic && view.votes === 0 ? (
                     <span className="text-[11.5px] text-ink-muted">{t.live.firstVoteSets}</span>
@@ -370,7 +381,7 @@ export const LiveDeskView: React.FC = () => {
               </div>
 
               {view.viewers != null && (
-                <span className="tb-mono inline-flex h-[28px] items-center gap-1.5 rounded-full border border-veil bg-[rgba(14,13,17,0.5)] px-2.5 text-[11.5px] text-ink-muted">
+                <span className="inline-flex h-[28px] tabular-nums items-center gap-1.5 rounded-full border border-veil bg-[rgba(14,13,17,0.5)] px-2.5 text-[11.5px] text-ink-muted">
                   <Users className="h-3 w-3" />
                   <span>{view.viewers}</span>
                 </span>
@@ -415,13 +426,22 @@ export const LiveDeskView: React.FC = () => {
       >
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 border-b border-veil px-4 py-2.5">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-[13.5px] font-semibold text-ink">{t.live.upNext}</h2>
-            <span className="tb-mono text-[12px] text-ink-muted">
-              {queueMetrics.activeCount} · {formatMs(queueMetrics.totalQueuedMs)}
-            </span>
-            {view.prefs.blockDuplicates && (
-              <span className="inline-flex h-[21px] items-center rounded-[6px] bg-[rgba(34,211,111,0.12)] px-2 text-[11px] font-semibold text-accent">
-                {t.live.dupGuardOn}
+            <div className="flex items-center rounded-full border border-veil bg-room p-0.5">
+              {[false, true].map((archived) => (
+                <button key={String(archived)} type="button" aria-pressed={history === archived}
+                  onClick={() => switchList(archived)}
+                  className={`h-7 rounded-full px-3 text-[12px] font-semibold transition-colors focus-visible:outline-accent ${
+                    history === archived ? 'bg-[rgba(246,243,238,0.12)] text-ink' : 'text-ink-muted hover:text-ink'
+                  }`}>
+                  {archived ? t.live.history : `${t.live.upNext} · ${queueMetrics.count}`}
+                </button>
+              ))}
+            </div>
+            {!history && (
+              <span title={t.live.timeEstimate}
+                className={`text-[12px] font-medium tabular-nums ${view.intake === 'limit' ? 'text-warn' : 'text-ink-muted'}`}>
+                ≈{formatMs(queueMetrics.total)}
+                {limit > 0 && ` / ${limit} ${t.moderation.minutesUnit}`}
               </span>
             )}
           </div>
@@ -437,22 +457,15 @@ export const LiveDeskView: React.FC = () => {
               className="tb-input h-7 w-[236px] rounded-full px-3 text-[12px]"
             />
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as FilterOption)}
-              aria-label="Status filter"
-              className="tb-input h-7 cursor-pointer rounded-full px-2.5 text-[12px]"
-            >
-              <option value="all">{t.live.filterAll}</option>
-              <option value="needs_review">{t.orderStatus.uncertain}</option>
-              <option value="done">{t.orderStatus.done}</option>
-              <option value="played">{t.orderStatus.played}</option>
-              <option value="pending">{t.orderStatus.pending}</option>
-              <option value="sending">{t.orderStatus.sending}</option>
-              <option value="queued">{t.orderStatus.queued}</option>
-              <option value="reject">{t.orderStatus.reject}</option>
-              <option value="canceled">{t.orderStatus.canceled}</option>
-            </select>
+            {history && (
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as FilterOption)}
+                aria-label={t.live.filterAll} className="tb-input h-7 cursor-pointer rounded-full px-2 text-[12px]">
+                <option value="all">{t.live.filterAll}</option>
+                <option value="played">{t.orderStatus.played}</option>
+                <option value="reject">{t.orderStatus.reject}</option>
+                <option value="canceled">{t.orderStatus.canceled}</option>
+              </select>
+            )}
 
             {validSelectedIds.length > 0 && (
               <button
@@ -464,7 +477,7 @@ export const LiveDeskView: React.FC = () => {
               </button>
             )}
 
-            {!view.demo && (
+            {history && !view.demo && validSelectedIds.length === 0 && (
               <button
                 type="button"
                 onClick={() => void handleClearPlayed()}
@@ -477,13 +490,13 @@ export const LiveDeskView: React.FC = () => {
         </div>
 
         {/* Scrollable Queue Rows Container (ONLY internal overflow on Live Desk) */}
-        <div className="tb-scroll flex-1 min-h-0 overflow-y-auto">
+        <div key={String(history)} className="tb-scroll flex-1 min-h-0 overflow-y-auto">
           {queueMetrics.rows.length === 0 ? (
             <div className="flex h-full min-h-[110px] items-center justify-center px-5 text-center text-[12.5px] text-ink-muted">
-              {visibleOrders.length === 0 ? t.live.emptyQueue : t.live.emptyFilter}
+              {queueMetrics.empty ? (history ? t.live.emptyHistory : t.live.emptyQueue) : t.live.emptyFilter}
             </div>
           ) : (
-            queueMetrics.rows.map(({ order, eta }, idx) => {
+            queueMetrics.rows.map(({ order, eta, position }) => {
               const reviewable = isOrderReviewable(order);
               const pill = getOrderPill(order);
               const checked = selectedSet.has(order.id);
@@ -498,22 +511,21 @@ export const LiveDeskView: React.FC = () => {
                     if (reviewable) setFocusedReviewOrderId(order.id);
                   }}
                   className={[
-                    'tb-queue-row grid grid-cols-[20px_22px_38px_minmax(0,1fr)_auto_108px_58px_48px] items-center gap-3 border-b border-[var(--border-subtle)] px-4 py-2 last:border-b-0',
+                    'tb-queue-row grid items-center gap-3 border-b border-[var(--border-subtle)] px-4 py-2 last:border-b-0',
+                    history
+                      ? 'grid-cols-[20px_38px_minmax(0,1fr)_auto_108px_60px_48px]'
+                      : 'grid-cols-[24px_38px_minmax(0,1fr)_auto_108px_64px_48px]',
                     'transition-colors duration-150 ease-ui-out',
                     order.played ? 'opacity-55' : '',
                     reviewable ? 'cursor-pointer' : '',
                   ].join(' ')}
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={() => toggleRowSelect(order.id)}
-                    aria-label={`Select ${titleText}`}
-                    className="tb-checkbox"
-                  />
-
-                  <span className="tb-mono text-[11.5px] text-ink-subtle">{idx + 1}</span>
+                  {history ? (
+                    <input type="checkbox" checked={checked} onChange={() => toggleRowSelect(order.id)}
+                      aria-label={titleText} className="tb-checkbox" />
+                  ) : (
+                    <span className="text-[11.5px] font-medium tabular-nums text-ink-subtle">{position ?? '·'}</span>
+                  )}
 
                   <img
                     src={order.trackCover || FALLBACK_COVER_URI}
@@ -526,11 +538,11 @@ export const LiveDeskView: React.FC = () => {
 
                   <div className="min-w-0 flex flex-col">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[13px] font-semibold text-ink" title={titleText}>
+                      <span className="truncate text-[13.5px] font-semibold text-ink" title={titleText}>
                         {titleText}
                       </span>
                       {order.trackExplicit && (
-                        <span className="tb-mono inline-flex h-[15px] shrink-0 items-center rounded-[3px] bg-[rgba(246,243,238,0.14)] px-1 text-[9.5px] font-bold text-ink">
+                        <span className="inline-flex h-[15px] shrink-0 items-center rounded-[3px] bg-[rgba(246,243,238,0.14)] px-1 text-[10px] font-bold text-ink">
                           {t.live.explicitTag}
                         </span>
                       )}
@@ -545,7 +557,7 @@ export const LiveDeskView: React.FC = () => {
 
                   <span
                     title={localizedNote || pill.label}
-                    className={`tb-mono inline-flex h-[22px] items-center rounded-[6px] px-2 text-[11px] font-semibold ${pill.cls}`}
+                    className={`inline-flex h-[22px] items-center rounded-[6px] px-2 text-[11.5px] font-semibold tabular-nums ${pill.cls}`}
                   >
                     {pill.label}
                   </span>
@@ -557,12 +569,11 @@ export const LiveDeskView: React.FC = () => {
                     {order.user}
                   </span>
 
-                  <span className="tb-mono text-right text-[11.5px] text-ink">{eta}</span>
-
+                  <span className="tb-mono text-right text-[11.5px] text-ink">
+                    {history ? formatOrderTime(order.time ?? order.created) : eta}
+                  </span>
                   <span className="tb-mono text-right text-[11.5px] text-ink-muted">
-                    {order.trackDurationMs
-                      ? formatMs(order.trackDurationMs)
-                      : formatOrderTime(order.time ?? order.created)}
+                    {order.trackDurationMs ? formatMs(order.trackDurationMs) : '—'}
                   </span>
                 </div>
               );

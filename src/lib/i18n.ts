@@ -50,7 +50,16 @@ export interface Translations {
     firstVoteSets: string;
     viewers: string;
     upNext: string;
-    dupGuardOn: string;
+    history: string;
+    emptyHistory: string;
+    openRequests: string;
+    closeRequests: string;
+    keepClosed: string;
+    intakeLimit: string;
+    intakeManual: string;
+    intakeDisabled: string;
+    intakeUnknown: string;
+    timeEstimate: string;
     searchPlaceholder: string;
     filterAll: string;
     hideSelected: string;
@@ -282,13 +291,22 @@ export const DICTIONARY: Record<Language, Translations> = {
       votingDisabled: 'Голосование !skip выключено',
       firstVoteSets: 'Первый !skip задаст порог',
       viewers: 'зрителей',
-      upNext: 'Очередь и заказы',
-      dupGuardOn: 'Дубли: блок',
+      upNext: 'Следом',
+      history: 'История',
+      emptyHistory: 'Здесь появятся сыгранные и отклонённые заказы.',
+      openRequests: 'Открыть заказы',
+      closeRequests: 'Закрыть заказы',
+      keepClosed: 'Оставить закрытыми',
+      intakeLimit: 'Пауза по лимиту',
+      intakeManual: 'Закрыто вручную',
+      intakeDisabled: 'Награда отключена в Twitch',
+      intakeUnknown: 'Проверить награду',
+      timeEstimate: 'Примерное время до конца заказов, включая остаток текущего заказа',
       searchPlaceholder: 'Поиск: зритель, трек, артист',
       filterAll: 'Все статусы',
       hideSelected: 'Скрыть выбранные',
       clearPlayed: 'Очистить сыгранные',
-      emptyQueue: 'Заказов пока нет — запустите приём или откройте Демо-режим.',
+      emptyQueue: 'В очереди пока нет треков.',
       emptyFilter: 'По текущему фильтру заказов не найдено.',
       manualLinkToggle: 'Ссылка вручную',
       manualLinkPlaceholder: 'Вставьте ссылку Spotify (open.spotify.com/track/… или spotify:track:…)',
@@ -545,13 +563,22 @@ export const DICTIONARY: Record<Language, Translations> = {
       votingDisabled: '!skip voting is disabled',
       firstVoteSets: 'First !skip sets threshold',
       viewers: 'viewers',
-      upNext: 'Up Next & Requests',
-      dupGuardOn: 'Dup guard: ON',
+      upNext: 'Up next',
+      history: 'History',
+      emptyHistory: 'Played and rejected requests will appear here.',
+      openRequests: 'Open requests',
+      closeRequests: 'Close requests',
+      keepClosed: 'Keep closed',
+      intakeLimit: 'Queue limit reached',
+      intakeManual: 'Closed manually',
+      intakeDisabled: 'Reward disabled on Twitch',
+      intakeUnknown: 'Check reward',
+      timeEstimate: 'Estimated request time left, including the current request',
       searchPlaceholder: 'Search viewer, track, or artist',
       filterAll: 'All statuses',
       hideSelected: 'Hide selected',
       clearPlayed: 'Clear played',
-      emptyQueue: 'No requests yet — start reception or launch Demo mode.',
+      emptyQueue: 'No tracks waiting.',
       emptyFilter: 'No requests match the current filter.',
       manualLinkToggle: 'Manual link',
       manualLinkPlaceholder: 'Paste Spotify track URL (open.spotify.com/track/… or spotify:track:…)',

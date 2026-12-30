@@ -485,13 +485,14 @@ fn prepare(a: &Api, p: &mut Profile, i: usize, current_item: Option<&Value>) -> 
     Ok(uri)
 }
 pub fn process(a: &Api, p: &mut Profile, i: usize) -> Result<Option<String>> {
-    process_with_playing(a, p, i, None)
+    process_with_playing(a, p, i, None, |_| {})
 }
 pub fn process_with_playing(
     a: &Api,
     p: &mut Profile,
     i: usize,
     current_item: Option<&Value>,
+    progress: impl Fn(&Profile),
 ) -> Result<Option<String>> {
     let (broadcaster, order_id) = {
         let o = p.v["orders"]
@@ -506,6 +507,7 @@ pub fn process_with_playing(
         let idx = p
             .order_index(&broadcaster, &order_id)
             .context("Order unavailable")?;
+        progress(p);
         match prepare(a, p, idx, current_item) {
             Ok(uri) => {
                 a.access(p, true)?;
@@ -513,6 +515,7 @@ pub fn process_with_playing(
                     o["status"] = json!("sending");
                 }
                 p.save()?;
+                progress(p);
                 let response = a.call_void(
                     p,
                     true,
@@ -524,6 +527,7 @@ pub fn process_with_playing(
                     match response {
                         Ok(_) => {
                             o["status"] = json!("queued");
+                            o["queuedAt"] = json!(chrono::Utc::now().timestamp_millis());
                             true
                         }
                         Err(e) => {
@@ -544,6 +548,7 @@ pub fn process_with_playing(
                     false
                 };
                 p.save()?;
+                progress(p);
                 if queued && b(&p.v, "requestSoundEnabled") {
                     let _ = crate::sound::play(p);
                 }

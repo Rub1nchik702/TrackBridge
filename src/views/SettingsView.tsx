@@ -143,10 +143,10 @@ export const SettingsView: React.FC = () => {
       {/* Compact Header + Optional Lock Banner */}
       <div className="shrink-0 flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[17.5px] font-bold tracking-[-0.02em] text-ink">
+          <h1 className="text-[18px] font-bold tracking-[-0.02em] text-ink">
             {t.settings.title}
           </h1>
-          <p className="text-[12px] text-ink-muted">{t.settings.subtitle}</p>
+          <p className="mt-0.5 text-[12.5px] text-ink-muted">{t.settings.subtitle}</p>
         </div>
 
         {locked && (
@@ -157,7 +157,7 @@ export const SettingsView: React.FC = () => {
               onClick={() =>
                 void tauriApi.stopReception().catch((err) => pushToast(String(err), 'danger'))
               }
-              className="tb-btn h-6 px-2.5 text-[11px]"
+              className="tb-btn h-6 px-2.5 text-[11.5px]"
             >
               {t.settings.stopToEdit}
             </button>
@@ -175,7 +175,7 @@ export const SettingsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void tauriApi.openExternalUrl(TWITCH_DEV_CONSOLE_URL)}
-                className="tb-btn h-6 px-2 text-[11px] text-ink-muted"
+                className="tb-btn h-6 px-2 text-[11.5px] text-ink-muted"
               >
                 <ExternalLink className="h-3 w-3" />
                 <span>{t.settings.devPortalTwitch}</span>
@@ -183,7 +183,7 @@ export const SettingsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void tauriApi.openExternalUrl(SPOTIFY_DEV_DASHBOARD_URL)}
-                className="tb-btn h-6 px-2 text-[11px] text-ink-muted"
+                className="tb-btn h-6 px-2 text-[11.5px] text-ink-muted"
               >
                 <ExternalLink className="h-3 w-3" />
                 <span>{t.settings.devPortalSpotify}</span>
@@ -200,12 +200,10 @@ export const SettingsView: React.FC = () => {
             </ol>
           </details>
 
-          {(!view.account[0] || !view.account[1] || !view.prefs.reward) && (
-            <button type="button" onClick={() => setActiveTab('wizard')}
-              className="tb-btn tb-btn-primary h-8 self-start px-3 text-[12px]">
-              {t.nav.wizard}
-            </button>
-          )}
+          <button type="button" onClick={() => setActiveTab('wizard')}
+            className="tb-btn h-8 shrink-0 self-start px-3 text-[12px]">
+            {t.nav.wizard}
+          </button>
 
           {/* Twitch Client ID + Connect */}
           <div className="flex flex-col gap-1">
@@ -213,7 +211,7 @@ export const SettingsView: React.FC = () => {
               <label htmlFor="tb-twitch-id" className="font-medium text-ink">
                 {t.settings.twitchId}
               </label>
-              <span className={`tb-mono text-[11px] ${twitchOk ? 'text-accent' : 'text-ink-muted'}`}>
+              <span className={`text-[11.5px] font-semibold ${twitchOk ? 'text-accent' : 'text-ink-muted'}`}>
                 {twitchOk ? t.settings.connected : t.settings.notConnected}
               </span>
             </div>
@@ -224,7 +222,7 @@ export const SettingsView: React.FC = () => {
                 disabled={connLocked}
                 value={twitchId}
                 onChange={(e) => setTwitchId(e.target.value)}
-                className="tb-input tb-mono h-8 flex-1 px-2.5 text-[12px]"
+                className="tb-input h-8 min-w-0 flex-1 px-2.5 text-[12px]"
               />
               <button
                 type="button"
@@ -244,7 +242,7 @@ export const SettingsView: React.FC = () => {
                 {t.settings.spotifyId}
               </label>
               <span
-                className={`tb-mono text-[11px] ${spotifyOk ? 'text-accent' : 'text-ink-muted'}`}
+                className={`text-[11.5px] font-semibold ${spotifyOk ? 'text-accent' : 'text-ink-muted'}`}
               >
                 {spotifyOk ? t.settings.connected : t.settings.notConnected}
               </span>
@@ -256,7 +254,7 @@ export const SettingsView: React.FC = () => {
                 disabled={connLocked}
                 value={spotifyId}
                 onChange={(e) => setSpotifyId(e.target.value)}
-                className="tb-input tb-mono h-8 flex-1 px-2.5 text-[12px]"
+                className="tb-input h-8 min-w-0 flex-1 px-2.5 text-[12px]"
               />
               <button
                 type="button"
@@ -272,11 +270,11 @@ export const SettingsView: React.FC = () => {
           {/* Save IDs + Redirect URI Copy + Cancel Connection */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-[var(--border-subtle)] bg-[rgba(14,13,17,0.52)] px-2.5 py-1.5">
             <div className="min-w-0 flex items-center gap-1.5">
-              <span className="shrink-0 text-[11px] text-ink-muted">{t.settings.redirectUri}:</span>
-              <span className="tb-mono truncate text-[11px] text-ink">{SPOTIFY_REDIRECT_URI}</span>
+              <span className="shrink-0 text-[11.5px] text-ink-muted">{t.settings.redirectUri}:</span>
+              <span className="truncate text-[12px] text-ink">{SPOTIFY_REDIRECT_URI}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <button type="button" onClick={copyRedirect} className="tb-btn h-6 px-2 text-[11px]">
+              <button type="button" onClick={copyRedirect} className="tb-btn h-6 px-2 text-[11.5px]">
                 <Copy className="h-3 w-3" />
                 <span>{t.settings.copy}</span>
               </button>
@@ -284,7 +282,7 @@ export const SettingsView: React.FC = () => {
                 type="button"
                 disabled={connLocked}
                 onClick={handleSaveIds}
-                className="tb-btn tb-btn-primary h-6 px-2.5 text-[11px]"
+                className="tb-btn tb-btn-primary h-6 px-2.5 text-[11.5px]"
               >
                 {t.settings.saveIds}
               </button>
@@ -292,7 +290,7 @@ export const SettingsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void tauriApi.cancelConnection()}
-                  className="tb-btn tb-btn-danger h-6 px-2 text-[11px]"
+                  className="tb-btn tb-btn-danger h-6 px-2 text-[11.5px]"
                 >
                   {t.settings.cancelConnect}
                 </button>
@@ -356,7 +354,7 @@ export const SettingsView: React.FC = () => {
                 value={newRewardCost}
                 onChange={(e) => setNewRewardCost(Number(e.target.value) || 1)}
                 aria-label={t.settings.createRewardCost}
-                className="tb-input tb-mono h-8 w-[84px] text-center text-[12px]"
+                className="tb-input tabular-nums h-8 w-[84px] text-center text-[12px]"
               />
               <button
                 type="button"
@@ -367,7 +365,7 @@ export const SettingsView: React.FC = () => {
                 {t.settings.createRewardBtn}
               </button>
             </div>
-            <div className="text-[11px] text-ink-muted">{t.settings.premiumNote}</div>
+            <div className="text-[11.5px] text-ink-muted">{t.settings.premiumNote}</div>
           </div>
         </section>
 
@@ -377,13 +375,17 @@ export const SettingsView: React.FC = () => {
           <section className="flex shrink-0 flex-col gap-2.5 rounded-card border border-veil bg-stage p-4">
             <div className="flex items-center justify-between border-b border-veil pb-2">
               <h2 className="text-[13.5px] font-semibold text-ink">{t.settings.chatVotingCard}</h2>
-              <span className="tb-mono text-[11px] text-ink-muted">!skip</span>
+              <span className="inline-flex shrink-0 items-center gap-2 text-[12px] font-medium text-ink-muted">
+                <span>!queue</span>
+                <span aria-hidden="true">·</span>
+                <span>!position</span>
+              </span>
             </div>
 
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-medium text-ink">{t.settings.notifyQueued}</div>
-                <div className="truncate text-[11px] text-ink-muted">
+                <div className="truncate text-[11.5px] text-ink-muted">
                   {t.settings.notifyQueuedHint}
                 </div>
               </div>
@@ -399,7 +401,7 @@ export const SettingsView: React.FC = () => {
                 <div className="text-[12.5px] font-medium text-ink">
                   {t.settings.autoHidePlayed}
                 </div>
-                <div className="truncate text-[11px] text-ink-muted">
+                <div className="truncate text-[11.5px] text-ink-muted">
                   {t.settings.autoHidePlayedHint}
                 </div>
               </div>
@@ -415,7 +417,7 @@ export const SettingsView: React.FC = () => {
                 <div className="text-[12.5px] font-medium text-ink">
                   {t.settings.trackChoiceMinutes}
                 </div>
-                <div className="truncate text-[11px] text-ink-muted">
+                <div className="truncate text-[11.5px] text-ink-muted">
                   {t.settings.trackChoiceHint}
                 </div>
               </div>
@@ -428,7 +430,7 @@ export const SettingsView: React.FC = () => {
                   onChange={(e) =>
                     setChoiceMinutes(Math.max(0, Math.min(1440, Number(e.target.value) || 0)))
                   }
-                  className="tb-input tb-mono h-7 w-[64px] text-center text-[12px]"
+                  className="tb-input tabular-nums h-7 w-[64px] text-center text-[12px]"
                 />
                 <button
                   type="button"
@@ -445,7 +447,7 @@ export const SettingsView: React.FC = () => {
             <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-2">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-medium text-ink">{t.settings.votingEnabled}</div>
-                <div className="truncate text-[11px] text-ink-muted">
+                <div className="truncate text-[11.5px] text-ink-muted">
                   {t.settings.votingEnabledHint}
                 </div>
               </div>
@@ -459,7 +461,7 @@ export const SettingsView: React.FC = () => {
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-medium text-ink">{t.settings.skipAutomatic}</div>
-                <div className="truncate text-[11px] text-ink-muted">
+                <div className="truncate text-[11.5px] text-ink-muted">
                   {t.settings.skipAutomaticHint}
                 </div>
               </div>
@@ -476,7 +478,7 @@ export const SettingsView: React.FC = () => {
                 <span className="text-[12.5px] font-medium text-ink">
                   {t.settings.skipManualVotes}
                 </span>
-                <span className="tb-mono text-[11.5px] text-accent">
+                <span className="text-[12px] font-medium tabular-nums text-accent">
                   {skipVotes} {t.settings.votesUnit}
                 </span>
               </div>
@@ -491,7 +493,7 @@ export const SettingsView: React.FC = () => {
                 className="tb-slider w-[160px]"
               />
                 {sliderDrafts.skipManualVotes?.status === 'failed' && (
-                  <button type="button" className="tb-btn h-7 shrink-0 px-2 text-[11px]"
+                  <button type="button" className="tb-btn h-7 shrink-0 px-2 text-[11.5px]"
                     disabled={locked || exitPending || Boolean(view.prefs.skipAutomatic)}
                     onClick={() => saveSlider('skipManualVotes', skipVotes)}>{t.settings.apply}</button>
                 )}
@@ -502,7 +504,7 @@ export const SettingsView: React.FC = () => {
           <section className="shrink-0 flex flex-col gap-2.5 rounded-card border border-veil bg-stage p-4">
             <div className="flex items-center justify-between border-b border-veil pb-2">
               <h2 className="text-[13.5px] font-semibold text-ink">{t.settings.soundCard}</h2>
-              <span className="tb-mono truncate max-w-[200px] text-[11px] text-ink-muted">
+              <span className="truncate max-w-[200px] text-[12px] font-medium text-ink-muted">
                 {hasCustomSound ? view.prefs.requestSoundName : t.settings.builtinSoundActive}
               </span>
             </div>
@@ -510,7 +512,7 @@ export const SettingsView: React.FC = () => {
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-medium text-ink">{t.settings.soundEnabled}</div>
-                <div className="truncate text-[11px] text-ink-muted">
+                <div className="truncate text-[11.5px] text-ink-muted">
                   {t.settings.soundEnabledHint}
                 </div>
               </div>
@@ -524,7 +526,7 @@ export const SettingsView: React.FC = () => {
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2">
                 <span className="text-[12.5px] font-medium text-ink">{t.settings.soundVolume}</span>
-                <span className="tb-mono text-[11.5px] text-ink-muted">{soundVol}%</span>
+                <span className="text-[12px] font-medium tabular-nums text-ink-muted">{soundVol}%</span>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -538,7 +540,7 @@ export const SettingsView: React.FC = () => {
                   className="tb-slider w-[125px]"
                 />
                 {sliderDrafts.requestSoundVolume?.status === 'failed' && (
-                  <button type="button" className="tb-btn h-7 shrink-0 px-2 text-[11px]"
+                  <button type="button" className="tb-btn h-7 shrink-0 px-2 text-[11.5px]"
                     disabled={exitPending}
                     onClick={() => saveSlider('requestSoundVolume', soundVol)}>{t.settings.apply}</button>
                 )}
@@ -586,7 +588,7 @@ export const SettingsView: React.FC = () => {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="text-[13px] font-semibold text-ink">{t.settings.devTitle}</span>
-            <span className="tb-mono inline-flex h-[22px] items-center rounded-full border border-veil bg-[rgba(246,243,238,0.06)] px-2.5 text-[11px] text-ink-muted">
+            <span className="inline-flex h-[22px] font-medium tabular-nums items-center rounded-full border border-veil bg-[rgba(246,243,238,0.06)] px-2.5 text-[11.5px] text-ink-muted">
               v{appVersion}
             </span>
             <button

@@ -65,6 +65,8 @@ export interface Order {
   note?: string;
   time?: string;
   created?: number;
+  redeemedAt?: string;
+  queuedAt?: number;
   played?: boolean;
   historyHidden?: boolean;
   notify?: boolean;
@@ -156,6 +158,7 @@ export interface Prefs {
   requestSoundVolume?: number;
   requestSoundName?: string;
   maxTrackMinutes?: number;
+  queueLimitMinutes?: number;
   blockExplicit?: boolean;
   blockDuplicates?: boolean;
   viewerTrackLimit?: number;
@@ -166,6 +169,12 @@ export interface Prefs {
 }
 
 export interface View {
+  intake: 'open' | 'limit' | 'manual' | 'unknown' | 'disabled';
+  queue?: {
+    currentId: string;
+    waitingIds: string[];
+    totalMs: number;
+  };
   prefs: Prefs;
   orders: Order[];
   rewards: TwitchReward[];

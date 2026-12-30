@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.17.0
+
+- Pause and reopen the Twitch reward from Live while accepted requests, refunds and chat continue processing. A manual pause stays closed until reopened.
+- Set an optional soft queue limit in Moderation. The last track is accepted, then requests pause and reopen after the backlog falls by five minutes or half the limit, whichever is smaller.
+- Separate Up next from History, with estimated wait times, requester details, search, history filters and bulk hiding.
+- Add rate-limited `!queue` and `!position` replies in English and Russian. Times and positions reflect TrackBridge requests and may differ after manual Spotify changes.
+- Follow a first request from Twitch through Spotify and back to Twitch in the setup wizard. Find the wizard in Settings or the service status menu after setup.
+
 ## 1.16.1
 
 - Save slider changes across tab switches, window close, and update restarts.

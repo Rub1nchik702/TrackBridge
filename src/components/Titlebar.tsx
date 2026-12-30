@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { tauriApi } from '../lib/tauri';
 import { useApp } from '../store/appStore';
 import type { AppTab, CheckState } from '../types/trackbridge';
@@ -19,6 +19,47 @@ export const Titlebar: React.FC = () => {
     useApp();
   const [popoverPinned, setPopoverPinned] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const tabRefs = useRef<Partial<Record<AppTab, HTMLButtonElement | null>>>({});
+  const [indicator, setIndicator] = useState<{ left: number; width: number; animated: boolean }>({
+    left: 0,
+    width: 0,
+    animated: false,
+  });
+
+  const measureIndicator = useCallback(
+    (animate: boolean) => {
+      if (view.demo) return;
+      const btn = tabRefs.current[activeTab];
+      if (!btn) return;
+      setIndicator((prev) => {
+        const nextLeft = btn.offsetLeft;
+        const nextWidth = btn.offsetWidth;
+        if (prev.left === nextLeft && prev.width === nextWidth && prev.animated === animate) {
+          return prev;
+        }
+        return {
+          left: nextLeft,
+          width: nextWidth,
+          animated: animate && prev.width > 0,
+        };
+      });
+    },
+    [activeTab, view.demo]
+  );
+
+  useLayoutEffect(() => {
+    measureIndicator(true);
+  }, [measureIndicator, lang, reviewOrders.length]);
+
+  useEffect(() => {
+    if (view.demo) return;
+    const navEl = navRef.current;
+    if (!navEl || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => measureIndicator(false));
+    observer.observe(navEl);
+    return () => observer.disconnect();
+  }, [measureIndicator, view.demo]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -46,8 +87,10 @@ export const Titlebar: React.FC = () => {
     { id: 'live', label: t.nav.live, badge: reviewOrders.length > 0 ? reviewOrders.length : undefined },
     { id: 'moderation', label: t.nav.moderation },
     { id: 'settings', label: t.nav.settings },
-    { id: 'wizard', label: t.nav.wizard },
   ];
+  if (activeTab === 'wizard' || !view.account.every(Boolean) || !view.prefs.reward) {
+    navItems.push({ id: 'wizard', label: t.nav.wizard });
+  }
 
   const handleCheckPlayer = async () => {
     try {
@@ -146,7 +189,7 @@ export const Titlebar: React.FC = () => {
               <span className="text-[12px] font-bold text-ink">{t.titlebar.servicesTitle}</span>
               <span
                 className={[
-                  'tb-mono text-[11px]',
+                  'text-[11.5px] font-semibold tabular-nums',
                   allReady ? 'text-accent' : 'text-danger',
                 ].join(' ')}
               >
@@ -184,7 +227,7 @@ export const Titlebar: React.FC = () => {
                         </div>
                         <div
                           className={[
-                            'mt-0.5 text-[11px] leading-snug',
+                            'mt-0.5 text-[11.5px] leading-snug',
                             ok ? 'text-ink-muted' : unchecked ? 'text-[#FDE6B8]' : 'text-[#FCA5B3]',
                           ].join(' ')}
                         >
@@ -194,7 +237,7 @@ export const Titlebar: React.FC = () => {
                     </div>
                     <span
                       className={[
-                        'tb-mono shrink-0 rounded-[5px] px-1.5 py-0.5 text-[10px]',
+                        'shrink-0 rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-semibold',
                         ok
                           ? 'bg-[rgba(34,211,111,0.14)] text-accent'
                           : unchecked
@@ -235,11 +278,23 @@ export const Titlebar: React.FC = () => {
         <div className="h-full min-w-0 flex-1" data-tauri-drag-region />
       </div>
 
-      {/* CENTER: Single Unified 4-Tab Nav Strip (NO dividers, NO Journal tab!) */}
+      {/* Centered navigation and animated tab indicator */}
       <nav
+        ref={navRef}
         aria-label="Main navigation"
-        className="inline-flex items-center justify-center gap-0.5 rounded-full border border-veil bg-[rgba(22,21,27,0.88)] p-[3px]"
+        className="relative inline-flex items-center justify-center gap-0.5 rounded-full border border-veil bg-[rgba(22,21,27,0.88)] p-[3px]"
       >
+        {!view.demo && indicator.width > 0 && (
+          <span
+            aria-hidden="true"
+            data-animated={indicator.animated ? 'true' : 'false'}
+            className="tb-nav-indicator"
+            style={{
+              width: `${indicator.width}px`,
+              transform: `translateX(${indicator.left}px)`,
+            }}
+          />
+        )}
         {view.demo ? (
           <>
             <button
@@ -251,7 +306,7 @@ export const Titlebar: React.FC = () => {
             >
               <span>{t.nav.live}</span>
               {reviewOrders.length > 0 && (
-                <span className="tb-mono inline-flex h-[17px] min-w-[18px] items-center justify-center rounded-full bg-warn px-1.5 text-[10.5px] font-bold leading-none text-[#16151B]">
+                <span className="inline-flex h-[17px] tabular-nums min-w-[18px] items-center justify-center rounded-full bg-warn px-1.5 text-[11px] font-bold leading-none text-[#16151B]">
                   {reviewOrders.length}
                 </span>
               )}
@@ -270,22 +325,25 @@ export const Titlebar: React.FC = () => {
             return (
               <button
                 key={item.id}
+                ref={(el) => {
+                  tabRefs.current[item.id] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setActiveTab(item.id)}
                 className={[
-                  'inline-flex h-[26px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold leading-none whitespace-nowrap cursor-pointer',
+                  'relative z-10 inline-flex h-[26px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold leading-none whitespace-nowrap cursor-pointer',
                   'transition-[background-color,color] duration-150 ease-ui-out',
                   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
                   isActive
-                    ? 'bg-[rgba(246,243,238,0.13)] text-ink shadow-[inset_0_1px_0_rgba(246,243,238,0.08)]'
+                    ? 'text-ink'
                     : 'text-ink-muted hover:bg-[rgba(246,243,238,0.05)] hover:text-ink',
                 ].join(' ')}
               >
                 <span>{item.label}</span>
                 {item.badge != null && (
-                  <span className="tb-mono inline-flex h-[17px] min-w-[18px] items-center justify-center rounded-full bg-warn px-1.5 text-[10.5px] font-bold leading-none text-[#16151B]">
+                  <span className="inline-flex h-[17px] tabular-nums min-w-[18px] items-center justify-center rounded-full bg-warn px-1.5 text-[11px] font-bold leading-none text-[#16151B]">
                     {item.badge}
                   </span>
                 )}
@@ -299,7 +357,7 @@ export const Titlebar: React.FC = () => {
       <div className="flex h-full items-center justify-end gap-2">
         <div className="h-full flex-1" data-tauri-drag-region />
         {view.demo && (
-          <span className="tb-mono inline-flex h-[22px] items-center rounded-full border border-[var(--state-warn-border)] bg-[var(--state-warn-soft)] px-2 text-[10.5px] font-semibold tracking-[0.04em] text-warn">
+          <span className="inline-flex h-[22px] items-center rounded-full border border-[var(--state-warn-border)] bg-[var(--state-warn-soft)] px-2 text-[11.5px] font-semibold text-warn">
             DEMO
           </span>
         )}
@@ -308,7 +366,7 @@ export const Titlebar: React.FC = () => {
           type="button"
           disabled={view.demo}
           onClick={() => void toggleLanguage()}
-          className="tb-btn tb-mono h-[25px] px-2.5 text-[11px] text-ink-muted"
+          className="tb-btn h-[25px] px-2.5 text-[12px] text-ink-muted"
           title="RU / EN"
         >
           {lang.toUpperCase()}

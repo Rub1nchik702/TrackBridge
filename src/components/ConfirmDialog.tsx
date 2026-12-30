@@ -55,7 +55,7 @@ export const ConfirmDialog: React.FC = () => {
         className="tb-modal-card tb-glass-heavy w-full max-w-[420px] rounded-[16px] border border-veil-strong p-5 shadow-[0_28px_72px_rgba(0,0,0,0.72)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="tb-confirm-title" className="text-[15.5px] font-bold tracking-[-0.015em] text-ink">
+        <h2 id="tb-confirm-title" className="text-[15px] font-bold text-ink">
           {confirm.title}
         </h2>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-muted">{confirm.body}</p>

@@ -77,7 +77,7 @@ export const DeviceAuthModal: React.FC = () => {
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-3">
-          <span className="tb-mono text-[12px] text-ink-muted">
+          <span className="text-[12px] font-medium tabular-nums text-ink-muted">
             {t.modals.deviceExpiresIn} {formatSec(remaining)}
           </span>
           <button

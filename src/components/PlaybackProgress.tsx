@@ -6,8 +6,14 @@ interface PlaybackProgressProps {
   label: string;
 }
 
+function fillTransform(position: number, duration: number) {
+  const fraction = duration > 0 ? position / duration : 0;
+  return `translate3d(${(fraction - 1) * 100}%, 0, 0)`;
+}
+
 export function PlaybackProgress({ anchor, label }: PlaybackProgressProps) {
   const fill = useRef<HTMLDivElement>(null);
+  const previousPosition = useRef<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(
     () => Math.floor(playbackPosition(anchor, performance.now()) / 1000),
   );
@@ -15,23 +21,50 @@ export function PlaybackProgress({ anchor, label }: PlaybackProgressProps) {
   const elapsedMs = Math.min(duration, elapsedSeconds * 1000);
 
   useLayoutEffect(() => {
-    let frame = 0;
-    let previousSeconds = -1;
-    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    const draw = (now: number) => {
-      const position = playbackPosition(anchor, now);
-      const seconds = Math.floor(position / 1000);
-      if (fill.current && (!reduceMotion.matches || seconds !== previousSeconds || position === duration)) {
-        fill.current.style.transform = `scaleX(${duration > 0 ? position / duration : 0})`;
-      }
-      if (seconds !== previousSeconds) {
-        previousSeconds = seconds;
-        setElapsedSeconds(seconds);
-      }
-      if (anchor.playing && position < duration) frame = requestAnimationFrame(draw);
+    const bar = fill.current;
+    if (!bar) return;
+
+    const position = playbackPosition(anchor, performance.now());
+    const remaining = duration - position;
+    const drift = (previousPosition.current ?? position) - position;
+    previousPosition.current = null;
+    bar.style.transform = fillTransform(position, duration);
+    if (!anchor.playing || remaining <= 0) return;
+
+    // Blend small Spotify timing corrections over two seconds. Seeks jump immediately.
+    const blend = Math.min(2000, remaining);
+    const correction = Math.abs(drift) <= Math.min(750, blend / 2) ? drift : 0;
+    const frames: Keyframe[] = [
+      { transform: fillTransform(position + correction, duration) },
+    ];
+    if (correction && blend < remaining) {
+      frames.push({
+        transform: fillTransform(position + blend, duration),
+        offset: blend / remaining,
+      });
+    }
+    frames.push({ transform: fillTransform(duration, duration) });
+    const animation = bar.animate(frames, { duration: remaining, easing: 'linear', fill: 'both' });
+    return () => {
+      const elapsed = Number(animation.currentTime ?? 0);
+      const residual = correction * Math.max(0, 1 - elapsed / blend);
+      previousPosition.current = Math.min(duration, position + elapsed + residual);
+      animation.cancel();
     };
-    draw(performance.now());
-    return () => cancelAnimationFrame(frame);
+  }, [anchor, duration]);
+
+  useLayoutEffect(() => {
+    // Only the text and accessible value need a React update each second.
+    let timer: number | undefined;
+    const updateTime = () => {
+      const position = playbackPosition(anchor, performance.now());
+      setElapsedSeconds(Math.floor(position / 1000));
+      if (anchor.playing && position < duration) {
+        timer = window.setTimeout(updateTime, Math.ceil(1000 - (position % 1000)));
+      }
+    };
+    updateTime();
+    return () => window.clearTimeout(timer);
   }, [anchor, duration]);
 
   return (
@@ -48,7 +81,11 @@ export function PlaybackProgress({ anchor, label }: PlaybackProgressProps) {
         aria-valuetext={`${formatMs(elapsedMs)} / ${formatMs(duration)}`}
         className="h-1.5 overflow-hidden rounded-full bg-[var(--btn-bg-hover)]"
       >
-        <div ref={fill} className="h-full w-full origin-left bg-accent" style={{ transform: 'scaleX(0)' }} />
+        <div
+          ref={fill}
+          className="h-full w-full"
+          style={{ background: 'linear-gradient(to right, var(--accent) calc(100% - 1.5px), transparent)' }}
+        />
       </div>
       <span className="tb-mono min-w-[5ch] text-[11.5px] tabular-nums text-ink-muted">
         {formatMs(duration)}

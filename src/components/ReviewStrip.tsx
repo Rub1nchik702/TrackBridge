@@ -206,7 +206,7 @@ export const ReviewStrip: React.FC = () => {
               type="button"
               onClick={handleCopySource}
               title={activeOrder.input}
-              className="tb-btn tb-mono h-[21px] gap-1 px-2 text-[11px] text-ink-muted"
+              className="tb-btn h-[21px] gap-1 px-2 text-[11.5px] text-ink-muted"
             >
               <Copy className="h-3 w-3" />
               <span>{extractDomainBadge(activeOrder.input) || t.live.sourceLink}</span>
@@ -217,7 +217,7 @@ export const ReviewStrip: React.FC = () => {
                 type="button"
                 onClick={() => setManualOpen((prev) => !prev)}
                 className={[
-                  'tb-btn h-[21px] gap-1 px-2 text-[11px]',
+                  'tb-btn h-[21px] gap-1 px-2 text-[11.5px]',
                   manualOpen ? 'border-accent text-accent' : 'text-ink-muted',
                 ].join(' ')}
               >
@@ -240,7 +240,7 @@ export const ReviewStrip: React.FC = () => {
           {(isNeedsTrack || deadlineSec != null || activeOrder.choiceTimedOut) && (
             <span
               className={[
-                'tb-mono inline-flex h-[28px] items-center rounded-full border px-2.5 text-[11.5px]',
+                'inline-flex h-[28px] items-center rounded-full border px-2.5 text-[12px] font-medium tabular-nums',
                 isExpired || isUrgent
                   ? 'border-[var(--state-danger-border)] bg-[var(--state-danger-soft)] text-danger'
                   : 'border-[var(--state-warn-border)] bg-[var(--state-warn-soft)] text-warn',
@@ -353,11 +353,11 @@ export const ReviewStrip: React.FC = () => {
                       {cand.name}
                     </div>
                     <div
-                      className="flex items-center gap-1 text-[11px] text-ink-muted"
+                      className="flex items-center gap-1 text-[11.5px] text-ink-muted"
                       title={cand.artist}
                     >
                       {cand.explicit && (
-                        <span className="tb-mono inline-flex h-[14px] shrink-0 items-center rounded-[3px] bg-[rgba(246,243,238,0.14)] px-1 text-[9.5px] font-bold text-ink">
+                        <span className="inline-flex h-[15px] shrink-0 items-center rounded-[3px] bg-[rgba(246,243,238,0.14)] px-1 text-[10px] font-bold text-ink">
                           {t.live.explicitTag}
                         </span>
                       )}
@@ -367,14 +367,14 @@ export const ReviewStrip: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="tb-mono text-[10.5px] text-ink-muted">
+                  <span className="whitespace-nowrap text-[11.5px] tabular-nums text-ink-muted">
                     [{idx + 1}] · {formatMs(cand.duration_ms)}
                   </span>
                   <button
                     type="button"
                     disabled={submitting || wrongChannel || isExpired}
                     onClick={() => void handleChooseTrack(activeOrder.id, cand.uri)}
-                    className="tb-btn tb-btn-primary h-[23px] px-2.5 text-[11px]"
+                    className="tb-btn tb-btn-primary h-[23px] px-2.5 text-[11.5px]"
                   >
                     {t.live.pickBtn}
                   </button>

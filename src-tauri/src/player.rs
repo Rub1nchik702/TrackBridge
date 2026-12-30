@@ -99,7 +99,7 @@ pub struct Player {
     skip_retry_at: i64,
     last_player_read: i64,
     last_viewer_read: i64,
-    observed: String,
+    pub(crate) observed: String,
     observed_uri: String,
     last_song: i64,
     last_unavailable: i64,
@@ -140,7 +140,8 @@ impl Player {
             if b(&data, "is_playing")
                 && self.observed.is_empty()
                 && let Some(o) = p.v["orders"].as_array().unwrap().iter().find(|o| {
-                    s(o, "uri") == uri
+                    s(o, "broadcaster") == s(&p.v, "broadcaster")
+                        && s(o, "uri") == uri
                         && !b(o, "played")
                         && !b(o, "historyHidden")
                         && matches!(s(o, "status"), "done" | "queued")

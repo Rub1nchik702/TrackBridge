@@ -127,7 +127,7 @@ pub fn token() -> Value {
     json!({"access_token":"","refresh_token":"","expires":0})
 }
 pub fn defaults() -> Value {
-    json!({"language":if unsafe{GetUserDefaultUILanguage()} & 0x3ff == 0x19 {"ru"}else{"en"},"orders":[],"recentReceipts":[],"autoHidePlayed":false,"requestSoundEnabled":true,"requestSoundVolume":20,"requestSoundName":"","chatAllowed":false,"chatReadAllowed":false,"notifyQueued":false,"skipAutomatic":true,"skipManualVotes":5,"votingEnabled":true,"blockExplicit":false,"blockDuplicates":true,"viewerTrackLimit":3,"viewerWindowMinutes":30,"quotaArchive":[],"trackChoiceMinutes":15,"maxTrackMinutes":10,"blockedTracks":"","blockedArtists":"","twitchId":"","spotifyId":"","broadcaster":"","reward":"","twitch":token(),"spotify":token()})
+    json!({"language":if unsafe{GetUserDefaultUILanguage()} & 0x3ff == 0x19 {"ru"}else{"en"},"orders":[],"recentReceipts":[],"autoHidePlayed":false,"requestSoundEnabled":true,"requestSoundVolume":20,"requestSoundName":"","chatAllowed":false,"chatReadAllowed":false,"notifyQueued":false,"skipAutomatic":true,"skipManualVotes":5,"votingEnabled":true,"blockExplicit":false,"blockDuplicates":true,"viewerTrackLimit":3,"viewerWindowMinutes":30,"quotaArchive":[],"trackChoiceMinutes":15,"maxTrackMinutes":10,"queueLimitMinutes":0,"blockedTracks":"","blockedArtists":"","twitchId":"","spotifyId":"","broadcaster":"","reward":"","twitch":token(),"spotify":token()})
 }
 pub fn needs_review(o: &Value) -> bool {
     matches!(s(o, "status"), "manual" | "uncertain" | "needs_track")
@@ -146,7 +146,7 @@ fn counts_for_quota(order: &Value) -> bool {
     !matches!(s(order, "status"), "reject" | "canceled") && !b(order, "refundPending")
 }
 
-fn same_viewer(order: &Value, user_id: &str, name: &str) -> bool {
+pub(crate) fn same_viewer(order: &Value, user_id: &str, name: &str) -> bool {
     let stored = s(order, "userId");
     if stored.is_empty() || user_id.is_empty() {
         s(order, "user").eq_ignore_ascii_case(name)
@@ -399,7 +399,11 @@ impl Profile {
             String::new()
         };
         let o = json!({"id":id,"reward":reward,"broadcaster":channel,"user":user,"userId":user_id,"input":s(event,"user_input"),"created":at,"time":crate::timestamp(),"status":if reject{"reject"}else{"pending"},"notify":reject,"viewerQuotaRejected":reject,"note":note});
-        self.v["orders"].as_array_mut().unwrap().push(o);
+        let mut order = o;
+        if let Some(redeemed_at) = event["redeemed_at"].as_str() {
+            order["redeemedAt"] = json!(redeemed_at);
+        }
+        self.v["orders"].as_array_mut().unwrap().push(order);
         self.v["recentReceipts"]
             .as_array_mut()
             .unwrap()

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DeviceAuthModal } from './components/DeviceAuthModal';
 import { EventLogModal } from './components/EventLogModal';
@@ -6,13 +6,37 @@ import { Titlebar } from './components/Titlebar';
 import { ToastHost } from './components/ToastHost';
 import { computeCappedAura } from './lib/format';
 import { AppProvider, useApp } from './store/appStore';
+import type { AppTab } from './types/trackbridge';
 import { LiveDeskView } from './views/LiveDeskView';
 import { ModerationView } from './views/ModerationView';
 import { SettingsView } from './views/SettingsView';
 import { SetupWizardView } from './views/SetupWizardView';
 
+const TAB_ORDER: Record<AppTab, number> = {
+  live: 0,
+  moderation: 1,
+  settings: 2,
+  wizard: 3,
+};
+
 const AppShell: React.FC = () => {
   const { view, activeTab, journalOpen, devicePrompt, confirm } = useApp();
+
+  const effectiveTab: AppTab = view.demo ? 'live' : activeTab;
+  const navStateRef = useRef<{ tab: AppTab; dir: 'initial' | 'forward' | 'backward' }>({
+    tab: effectiveTab,
+    dir: 'initial',
+  });
+  if (navStateRef.current.tab !== effectiveTab) {
+    navStateRef.current = {
+      tab: effectiveTab,
+      dir:
+        TAB_ORDER[effectiveTab] > TAB_ORDER[navStateRef.current.tab]
+          ? 'forward'
+          : 'backward',
+    };
+  }
+  const navDirection = navStateRef.current.dir;
 
   const auraSeed =
     view.player?.item?.uri ||
@@ -65,15 +89,21 @@ const AppShell: React.FC = () => {
 
       {/* Zero-Scroll Viewport-Fitted Main Content Stage */}
       <main className="relative z-10 flex flex-1 min-h-0 flex-col overflow-hidden">
-        {activeTab === 'moderation' && !view.demo ? (
-          <ModerationView />
-        ) : activeTab === 'settings' && !view.demo ? (
-          <SettingsView />
-        ) : activeTab === 'wizard' && !view.demo ? (
-          <SetupWizardView />
-        ) : (
-          <LiveDeskView />
-        )}
+        <div
+          key={effectiveTab}
+          data-dir={navDirection}
+          className="tb-view-enter flex flex-1 min-h-0 flex-col"
+        >
+          {effectiveTab === 'moderation' ? (
+            <ModerationView />
+          ) : effectiveTab === 'settings' ? (
+            <SettingsView />
+          ) : effectiveTab === 'wizard' ? (
+            <SetupWizardView />
+          ) : (
+            <LiveDeskView />
+          )}
+        </div>
       </main>
 
       {/* Modals & Centered Bottom Toast Stack */}

@@ -7,6 +7,7 @@ interface ModDraft {
   blockDuplicates: boolean;
   blockExplicit: boolean;
   maxTrackMinutes: number;
+  queueLimitMinutes: number;
   viewerTrackLimit: number;
   viewerWindowMinutes: number;
   blockedTracksText: string;
@@ -17,11 +18,26 @@ const MOD_FIELDS: (keyof ModDraft)[] = [
   'blockDuplicates',
   'blockExplicit',
   'maxTrackMinutes',
+  'queueLimitMinutes',
   'viewerTrackLimit',
   'viewerWindowMinutes',
   'blockedTracksText',
   'blockedArtistsText',
 ];
+
+function clampQueueLimit(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1440, Math.floor(value)));
+}
+
+function formatReopenMinutes(limit: number, lang: 'ru' | 'en'): string {
+  const reopen = limit - Math.min(5, limit / 2);
+  if (Number.isInteger(reopen)) {
+    return String(reopen);
+  }
+  const formatted = reopen.toFixed(1);
+  return lang === 'ru' ? formatted.replace('.', ',') : formatted;
+}
 
 function fieldEquals(
   key: keyof ModDraft,
@@ -39,6 +55,7 @@ function normalizeDraft(value: ModDraft): ModDraft {
     blockDuplicates: value.blockDuplicates,
     blockExplicit: value.blockExplicit,
     maxTrackMinutes: Math.max(0, Math.min(1440, Math.floor(value.maxTrackMinutes || 0))),
+    queueLimitMinutes: clampQueueLimit(value.queueLimitMinutes),
     viewerTrackLimit: Math.max(1, Math.min(100, Math.floor(value.viewerTrackLimit || 1))),
     viewerWindowMinutes: Math.max(1, Math.min(1440, Math.floor(value.viewerWindowMinutes || 1))),
     blockedTracksText: value.blockedTracksText.trim(),
@@ -62,6 +79,7 @@ export const ModerationView: React.FC = () => {
       blockDuplicates: view.prefs.blockDuplicates ?? true,
       blockExplicit: Boolean(view.prefs.blockExplicit),
       maxTrackMinutes: view.prefs.maxTrackMinutes ?? 0,
+      queueLimitMinutes: clampQueueLimit(view.prefs.queueLimitMinutes ?? 0),
       viewerTrackLimit: view.prefs.viewerTrackLimit ?? 3,
       viewerWindowMinutes: view.prefs.viewerWindowMinutes ?? 30,
       blockedTracksText: view.prefs.blockedTracks ?? '',
@@ -71,6 +89,7 @@ export const ModerationView: React.FC = () => {
       view.prefs.blockDuplicates,
       view.prefs.blockExplicit,
       view.prefs.maxTrackMinutes,
+      view.prefs.queueLimitMinutes,
       view.prefs.viewerTrackLimit,
       view.prefs.viewerWindowMinutes,
       view.prefs.blockedTracks,
@@ -145,6 +164,7 @@ export const ModerationView: React.FC = () => {
         blockDuplicates: payload.blockDuplicates,
         blockExplicit: payload.blockExplicit,
         maxTrackMinutes: payload.maxTrackMinutes,
+        queueLimitMinutes: payload.queueLimitMinutes,
         viewerTrackLimit: payload.viewerTrackLimit,
         viewerWindowMinutes: payload.viewerWindowMinutes,
         blockedTracks: payload.blockedTracksText,
@@ -250,10 +270,10 @@ export const ModerationView: React.FC = () => {
       {/* Balanced 2-Column Zero-Scroll Grid */}
       <div className="grid flex-1 min-h-0 grid-cols-2 gap-3.5">
         {/* LEFT COLUMN: Core Limits & Toggles */}
-        <section className="flex flex-col gap-4 rounded-card border border-veil bg-stage p-5">
+        <section className="tb-scroll flex min-h-0 flex-col gap-3.5 overflow-y-auto rounded-card border border-veil bg-stage p-5">
           <div className="flex items-center justify-between border-b border-veil pb-2.5">
             <h2 className="text-[13.5px] font-semibold text-ink">{t.moderation.coreCard}</h2>
-            <span className="text-[11px] font-medium text-ink-muted">
+            <span className="text-[11.5px] font-medium text-ink-muted">
               {lang === 'en'
                 ? locked
                   ? 'Locked'
@@ -294,7 +314,7 @@ export const ModerationView: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-3.5">
+          <div className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-3">
             <div className="min-w-0">
               <div className="text-[13px] font-medium text-ink">{t.moderation.maxTrackMinutes}</div>
               <div className="mt-0.5 text-[11.5px] text-ink-muted">
@@ -314,13 +334,49 @@ export const ModerationView: React.FC = () => {
                     Math.max(0, Math.min(1440, Number(e.target.value) || 0))
                   )
                 }
-                className="tb-input tb-mono h-8 w-[76px] text-center text-[12.5px]"
+                className="tb-input tabular-nums h-8 w-[76px] text-center text-[12.5px]"
               />
               <span className="text-[12px] text-ink-muted">{t.moderation.minutesUnit}</span>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-3.5">
+          <div className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-3">
+            <div className="min-w-0">
+              <label
+                htmlFor="tb-queue-limit-minutes"
+                className="block text-[13px] font-medium text-ink"
+              >
+                {lang === 'en' ? 'Soft queue duration limit' : 'Мягкий лимит очереди'}
+              </label>
+              <div className="mt-0.5 text-[11.5px] text-ink-muted">
+                {draft.queueLimitMinutes > 0
+                  ? lang === 'en'
+                    ? `Requests reopen at ${formatReopenMinutes(draft.queueLimitMinutes, lang)} min. Set 0 to disable.`
+                    : `Приём возобновится на ${formatReopenMinutes(draft.queueLimitMinutes, lang)} мин. Введите 0 для отключения.`
+                  : lang === 'en'
+                    ? 'Off. Set a limit to pause and resume requests automatically.'
+                    : 'Выключен. Задайте лимит, чтобы приём закрывался и открывался автоматически.'}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <input
+                id="tb-queue-limit-minutes"
+                type="number"
+                min={0}
+                max={1440}
+                step={1}
+                disabled={locked}
+                value={draft.queueLimitMinutes}
+                onChange={(e) =>
+                  updateField('queueLimitMinutes', clampQueueLimit(Number(e.target.value)))
+                }
+                className="tb-input tabular-nums h-8 w-[76px] text-center text-[12.5px]"
+              />
+              <span className="text-[12px] text-ink-muted">{t.moderation.minutesUnit}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-3">
             <div className="min-w-0">
               <div className="text-[13px] font-medium text-ink">{t.moderation.viewerQuota}</div>
               <div className="mt-0.5 text-[11.5px] text-ink-muted">
@@ -340,7 +396,7 @@ export const ModerationView: React.FC = () => {
                     Math.max(1, Math.min(100, Number(e.target.value) || 1))
                   )
                 }
-                className="tb-input tb-mono h-8 w-[60px] text-center text-[12.5px]"
+                className="tb-input tabular-nums h-8 w-[60px] text-center text-[12.5px]"
               />
               <span className="text-[11.5px] text-ink-muted">{t.moderation.tracksUnit}</span>
               <input
@@ -355,7 +411,7 @@ export const ModerationView: React.FC = () => {
                     Math.max(1, Math.min(1440, Number(e.target.value) || 1))
                   )
                 }
-                className="tb-input tb-mono h-8 w-[68px] text-center text-[12.5px]"
+                className="tb-input tabular-nums h-8 w-[68px] text-center text-[12.5px]"
               />
               <span className="text-[11.5px] text-ink-muted">{t.moderation.minutesUnit}</span>
             </div>
@@ -366,7 +422,7 @@ export const ModerationView: React.FC = () => {
         <section className="flex min-h-0 flex-col gap-3 rounded-card border border-veil bg-stage p-5">
           <div className="shrink-0 flex items-center justify-between border-b border-veil pb-2.5">
             <h2 className="text-[13.5px] font-semibold text-ink">{t.moderation.listsCard}</h2>
-            <span className="tb-mono text-[11px] text-ink-muted">
+            <span className="text-[12px] font-medium tabular-nums text-ink-muted">
               {countNonEmptyLines(draft.blockedTracksText)} /{' '}
               {countNonEmptyLines(draft.blockedArtistsText)}
             </span>
@@ -377,7 +433,7 @@ export const ModerationView: React.FC = () => {
               <label htmlFor="tb-blocked-tracks" className="text-[12.5px] font-medium text-ink">
                 {t.moderation.blockedTracks}
               </label>
-              <span className="truncate text-[11px] text-ink-muted">
+              <span className="truncate text-[11.5px] text-ink-muted">
                 {t.moderation.blockedTracksHint}
               </span>
             </div>
@@ -396,7 +452,7 @@ export const ModerationView: React.FC = () => {
               <label htmlFor="tb-blocked-artists" className="text-[12.5px] font-medium text-ink">
                 {t.moderation.blockedArtists}
               </label>
-              <span className="truncate text-[11px] text-ink-muted">
+              <span className="truncate text-[11.5px] text-ink-muted">
                 {t.moderation.blockedArtistsHint}
               </span>
             </div>
