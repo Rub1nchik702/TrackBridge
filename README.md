@@ -14,7 +14,7 @@ Twitch Channel Points song requests → your Spotify queue. Viewers submit a lin
 
 **[Download Installer (1.17.0)](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-setup.exe)** · **[Download Portable ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-win.zip)** · **[Setup with screenshots](docs/GUIDE.md#setup)** · [Report a problem](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
 
-![TrackBridge 1.16.0 Live Desk with inline 5-candidate Spotify picker](assets/overview-1.16.0-en.png)
+![TrackBridge 1.17.0 Live Desk with inline 5-candidate Spotify picker](assets/overview-1.17.0-en.png)
 
 ## What's new in 1.17.0
 
@@ -35,13 +35,13 @@ TrackBridge **1.16.0** is a ground-up interface redesign built on **Tauri v2 + R
 - **New 4-bar emerald app & tray icon:** Redesigned icon baked into Windows Explorer, Taskbar, System Tray, and the NSIS installer.
 - **Compiler & binary verification suite (`tools/check.ps1` + `tools/smoke.py`):** Automated `tsc`, `rustfmt`, `clippy -D warnings`, Rust unit tests, PE32+ / import / icon verification, `--self-test` (60 checks), headless UI layout verification, and release archive integrity checks.
 
-![Service health hover popover](assets/popover-1.16.0-en.png)
+![Service health hover popover](assets/popover-1.17.0-en.png)
 
 | Moderation | Settings & Event Log |
 |---|---|
-| ![Moderation](assets/moderation-1.16.0-en.png) | ![Settings](assets/settings-1.16.0-en.png) |
+| ![Moderation](assets/moderation-1.17.0-en.png) | ![Settings](assets/settings-1.17.0-en.png) |
 
-![Setup wizard](assets/wizard-1.16.0-en.png)
+![Setup wizard](assets/wizard-1.17.0-en.png)
 
 See the [full guide & screenshots](docs/GUIDE.md#screenshots) for step-by-step setup, the Event Log modal, and demo mode.
 

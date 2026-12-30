@@ -58,7 +58,7 @@ TrackBridge connects Twitch Channel Points song requests directly to your Spotif
 3. Open Spotify on your PC and start playing any track (even paused) so Spotify reports an active player device, then click **Check player**.
 4. Return to **Live Desk** and click **Start**. All 4 top-bar status dots turn emerald green.
 
-![Setup Wizard 1.16.0](../assets/wizard-1.16.0-en.png)
+![Setup Wizard 1.17.0](../assets/wizard-1.17.0-en.png)
 
 ---
 
@@ -75,19 +75,19 @@ TrackBridge connects Twitch Channel Points song requests directly to your Spotif
 ## Screenshots
 
 ### Live Desk (Now Playing, 5-Candidate Picker & Queue)
-![Live Desk 1.16.0](../assets/overview-1.16.0-en.png)
+![Live Desk 1.17.0](../assets/overview-1.17.0-en.png)
 
 ### Top-Bar 4-Dot Service Status Popover
-![Service Status Popover 1.16.0](../assets/popover-1.16.0-en.png)
+![Service Status Popover 1.17.0](../assets/popover-1.17.0-en.png)
 
 ### Moderation & Duplicate Protection
-![Moderation 1.16.0](../assets/moderation-1.16.0-en.png)
+![Moderation 1.17.0](../assets/moderation-1.17.0-en.png)
 
 ### Settings & Diagnostics Plaque
-![Settings 1.16.0](../assets/settings-1.16.0-en.png)
+![Settings 1.17.0](../assets/settings-1.17.0-en.png)
 
 ### Event Log Modal (Opened from Settings)
-![Event Log 1.16.0](../assets/journal-1.16.0-en.png)
+![Event Log 1.17.0](../assets/journal-1.17.0-en.png)
 
 ### Setup Wizard
-![Setup Wizard 1.16.0](../assets/wizard-1.16.0-en.png)
+![Setup Wizard 1.17.0](../assets/wizard-1.17.0-en.png)

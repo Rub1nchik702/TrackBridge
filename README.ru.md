@@ -14,7 +14,7 @@
 
 **[Скачать установщик (1.17.0)](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-setup.exe)** · **[Скачать портативный ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-win.zip)** · **[Настройка со скриншотами](docs/GUIDE.ru.md#настройка-по-шагам)** · [Сообщить об ошибке](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
 
-![TrackBridge 1.16.0 — главный экран «Эфир» с 5 кандидатами Spotify](assets/overview-1.16.0-ru.png)
+![TrackBridge 1.17.0 — главный экран «Эфир» с 5 кандидатами Spotify](assets/overview-1.17.0-ru.png)
 
 ## Что нового в 1.17.0
 
@@ -35,13 +35,13 @@
 - **Новая иконка (4 изумрудных столбика):** обновлена иконка приложения, окна, системного трея и установщика Windows.
 - **Полный компиляторный и бинарный контур тестов (`tools/check.ps1` + `tools/smoke.py`):** строгие проверки `tsc`, `rustfmt`, `clippy -D warnings`, модульные тесты Rust, аудит PE32+ / импортов / иконки, `--self-test` (60 проверок), headless-проверка UI и проверка релизных архивов.
 
-![Мини-окошко статуса 4 сервисов при наведении](assets/popover-1.16.0-ru.png)
+![Мини-окошко статуса 4 сервисов при наведении](assets/popover-1.17.0-ru.png)
 
 | Модерация | Настройки и журнал |
 |---|---|
-| ![Модерация](assets/moderation-1.16.0-ru.png) | ![Настройки](assets/settings-1.16.0-ru.png) |
+| ![Модерация](assets/moderation-1.17.0-ru.png) | ![Настройки](assets/settings-1.17.0-ru.png) |
 
-![Мастер настройки](assets/wizard-1.16.0-ru.png)
+![Мастер настройки](assets/wizard-1.17.0-ru.png)
 
 Все скриншоты (включая окно «Журнал событий») и пошаговая настройка — в [полной инструкции](docs/GUIDE.ru.md#скриншоты).
 
