@@ -159,6 +159,7 @@ fn run_app() -> Result<()> {
             bridge::skip_track,
             bridge::reset_votes,
             bridge::hide_orders,
+            bridge::mark_played,
             bridge::clear_played,
             bridge::choose_track,
             bridge::resolve_order,

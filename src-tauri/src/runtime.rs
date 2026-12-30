@@ -190,6 +190,7 @@ pub enum Cmd {
     Skip,
     Reset,
     Hide(Vec<String>),
+    MarkPlayed(String),
     Clean,
     Resolve(String, bool),
     ChooseTrack(String, String),
@@ -607,6 +608,15 @@ impl Engine {
                         }
                     }
                 }
+                Cmd::MarkPlayed(id) => {
+                    if let Some(order) = demo.orders.iter_mut().find(|order| {
+                        order["id"] == id
+                            && matches!(s(order, "status"), "done" | "queued")
+                            && !b(order, "played")
+                    }) {
+                        order["played"] = json!(true);
+                    }
+                }
                 _ => bail!("Действие недоступно в демо-режиме / Action unavailable in demo mode"),
             }
             return Ok(());
@@ -760,6 +770,7 @@ impl Engine {
                 }
                 self.p.save()?
             }
+            Cmd::MarkPlayed(id) => self.player.mark_played(&mut self.p, &id)?,
             Cmd::ChooseTrack(id, raw) => {
                 self.p.expire_track_choices(now())?;
                 let uri = orders::spotify(&raw).context(

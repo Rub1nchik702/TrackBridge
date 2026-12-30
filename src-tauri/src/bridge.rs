@@ -708,6 +708,15 @@ pub fn hide_orders(
 }
 
 #[tauri::command]
+pub fn mark_played(
+    app: AppHandle,
+    handle: State<'_, EngineHandle>,
+    order_id: String,
+) -> Result<(), String> {
+    handle.send_cmd(&app, Cmd::MarkPlayed(order_id))
+}
+
+#[tauri::command]
 pub fn clear_played(app: AppHandle, handle: State<'_, EngineHandle>) -> Result<(), String> {
     handle.send_cmd(&app, Cmd::Clean)
 }

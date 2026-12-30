@@ -316,6 +316,14 @@ async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
       broadcastMockView();
       return undefined as T;
     }
+    case 'mark_played': {
+      const orderId = String(args?.orderId ?? '');
+      mockState.view.orders = mockState.view.orders.map((o) =>
+        o.id === orderId ? { ...o, played: true } : o
+      );
+      broadcastMockView();
+      return undefined as T;
+    }
     case 'clear_played':
       mockState.view.orders = mockState.view.orders.map((o) =>
         o.played ? { ...o, historyHidden: true } : o
@@ -566,6 +574,7 @@ export const tauriApi = {
   skipTrack: () => call<void>('skip_track'),
   resetVotes: () => call<void>('reset_votes'),
   hideOrders: (ids: string[]) => call<void>('hide_orders', { ids }),
+  markPlayed: (orderId: string) => call<void>('mark_played', { orderId }),
   clearPlayed: () => call<void>('clear_played'),
   chooseTrack: (orderId: string, trackInput: string) =>
     call<void>('choose_track', { orderId, trackInput }),

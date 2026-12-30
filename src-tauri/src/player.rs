@@ -1,4 +1,4 @@
-use crate::{api::*, profile::*};
+use crate::{api::*, orders, profile::*};
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
@@ -88,7 +88,331 @@ mod tests {
         assert!(player.latched);
         server.join().unwrap()
     }
+
+    fn serve_spotify(
+        responses: Vec<(&'static str, u16, &'static str)>,
+    ) -> Result<(Api, std::thread::JoinHandle<Result<()>>)> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let api = Api::loopback_fixture(listener.local_addr()?.port());
+        let server = std::thread::spawn(move || -> Result<()> {
+            for (path, code, body) in responses {
+                let (mut stream, _) = listener.accept()?;
+                stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+                let mut reader = BufReader::new(&stream);
+                let mut first = String::new();
+                reader.read_line(&mut first)?;
+                ensure!(first.starts_with(path), "Expected {path}, received {first}");
+                loop {
+                    let mut header = String::new();
+                    ensure!(reader.read_line(&mut header)? > 0);
+                    if header == "\r\n" {
+                        break;
+                    }
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 {code} Response\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )?;
+            }
+            Ok(())
+        });
+        Ok((api, server))
+    }
+
+    #[test]
+    fn playback_completion_requires_confirmed_playback_and_allows_manual_mark_played() -> Result<()>
+    {
+        let dir = std::env::temp_dir().join(format!("tb-player-{:x}", rand::random::<u128>()));
+        let mut p = Profile::open(dir.clone())?;
+        p.v["broadcaster"] = json!("owner");
+        p.v["spotify"] = json!({"access_token":"test","expires":now()+3600});
+        let old_ts = chrono::Utc::now().timestamp_millis() - 60_000;
+        let fresh_ts = chrono::Utc::now().timestamp_millis();
+        p.v["orders"] = json!([
+            {
+                "id": "removed",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:2222222222222222222222",
+                "trackTitle": "Gone Song",
+                "trackArtist": "Some Artist",
+                "queuedAt": old_ts
+            },
+            {
+                "id": "confirmed",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:1111111111111111111111",
+                "trackTitle": "Played Track",
+                "trackArtist": "Confirmed Artist",
+                "queuedAt": old_ts + 1000
+            },
+            {
+                "id": "restarted",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:3333333333333333333333",
+                "trackTitle": "Restarted Track",
+                "trackArtist": "Later Artist",
+                "queuedAt": fresh_ts
+            }
+        ]);
+        p.save()?;
+
+        let unrelated_a = r#"{"is_playing":true,"progress_ms":10000,"item":{"uri":"spotify:track:8888888888888888888888","type":"track","name":"Unrelated A","artists":[{"name":"Other"}]}}"#;
+        let unrelated_b = r#"{"is_playing":true,"progress_ms":20000,"item":{"uri":"spotify:track:9999999999999999999999","type":"track","name":"Unrelated B","artists":[{"name":"Other"}]}}"#;
+        let confirmed_playing = r#"{"is_playing":true,"progress_ms":15000,"item":{"uri":"spotify:track:1111111111111111111111","type":"track","name":"Played Track","artists":[{"name":"Confirmed Artist"}]}}"#;
+        let restarted_playing = r#"{"is_playing":true,"progress_ms":10000,"item":{"uri":"spotify:track:3333333333333333333333","type":"track","name":"Restarted Track","artists":[{"name":"Later Artist"}]}}"#;
+        let restarted_again = r#"{"is_playing":true,"progress_ms":1000,"item":{"uri":"spotify:track:3333333333333333333333","type":"track","name":"Restarted Track","artists":[{"name":"Later Artist"}]}}"#;
+        let (api, server) = serve_spotify(vec![
+            ("GET /spotify/me/player ", 200, unrelated_a),
+            ("GET /spotify/me/player ", 200, unrelated_b),
+            ("GET /spotify/me/player ", 200, confirmed_playing),
+            ("GET /spotify/me/player ", 200, restarted_playing),
+            ("GET /spotify/me/player ", 200, restarted_again),
+            ("GET /spotify/me/player ", 204, ""),
+        ])?;
+
+        let mut player = Player::default();
+        // Absence from Spotify's queue / playing unrelated tracks never auto-marks orders played.
+        player.refresh(&api, &mut p)?;
+        player.refresh(&api, &mut p)?;
+        assert!(player.observed.is_empty());
+        assert!(!b(&p.v["orders"][0], "played"));
+        assert!(!b(&p.v["orders"][1], "played"));
+        assert!(!b(&p.v["orders"][2], "played"));
+
+        // Orders that disappear from Spotify remain available for manual mark_played.
+        player.mark_played(&mut p, "removed")?;
+        assert!(b(&p.v["orders"][0], "played"));
+
+        // Confirmed playback binds the order, and switching tracks marks it played.
+        player.refresh(&api, &mut p)?;
+        assert_eq!(player.observed, "confirmed");
+        assert!(!b(&p.v["orders"][1], "played"));
+
+        player.refresh(&api, &mut p)?;
+        assert!(b(&p.v["orders"][1], "played"));
+        assert_eq!(player.observed, "restarted");
+        assert!(!b(&p.v["orders"][2], "played"));
+
+        // Restarting the observed track marks it played, while clean() keeps it visible until stopped.
+        player.refresh(&api, &mut p)?;
+        assert!(b(&p.v["orders"][2], "played"));
+        assert!(player.observed.is_empty());
+        player.clean(&mut p)?;
+        assert!(b(&p.v["orders"][0], "historyHidden"));
+        assert!(b(&p.v["orders"][1], "historyHidden"));
+        assert!(!b(&p.v["orders"][2], "historyHidden"));
+
+        // Once playback stops, clean() hides the finished order too.
+        player.refresh(&api, &mut p)?;
+        player.clean(&mut p)?;
+        assert!(b(&p.v["orders"][2], "historyHidden"));
+
+        server.join().unwrap()?;
+        std::fs::remove_file(dir.join("settings.bin"))?;
+        std::fs::remove_dir(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn exact_uri_and_linked_from_beat_older_title_artist_match() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("tb-player-{:x}", rand::random::<u128>()));
+        let mut p = Profile::open(dir.clone())?;
+        p.v["broadcaster"] = json!("owner");
+        p.v["autoHidePlayed"] = json!(true);
+        p.v["spotify"] = json!({"access_token":"test","expires":now()+3600});
+        p.v["orders"] = json!([
+            {
+                "id": "older_same_title",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:1111111111111111111111",
+                "trackTitle": "Same Song",
+                "trackArtist": "Same Artist",
+                "queuedAt": 1000
+            },
+            {
+                "id": "newer_exact_uri_second",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:2222222222222222222222",
+                "trackTitle": "Same Song",
+                "trackArtist": "Same Artist",
+                "queuedAt": 2500
+            },
+            {
+                "id": "newer_exact_uri_first",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:2222222222222222222222",
+                "trackTitle": "Same Song",
+                "trackArtist": "Same Artist",
+                "queuedAt": 2000
+            },
+            {
+                "id": "newer_linked_from",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:3333333333333333333333",
+                "trackTitle": "Same Song",
+                "trackArtist": "Same Artist",
+                "queuedAt": 3000
+            }
+        ]);
+        p.save()?;
+
+        let exact_playing = r#"{"is_playing":true,"progress_ms":5000,"item":{"uri":"spotify:track:2222222222222222222222","type":"track","name":"Same Song","artists":[{"name":"Same Artist"}]}}"#;
+        let linked_playing = r#"{"is_playing":true,"progress_ms":5000,"item":{"uri":"spotify:track:9999999999999999999999","linked_from":{"uri":"spotify:track:3333333333333333333333"},"type":"track","name":"Same Song","artists":[{"name":"Same Artist"}]}}"#;
+        let (api, server) = serve_spotify(vec![
+            ("GET /spotify/me/player ", 200, exact_playing),
+            ("GET /spotify/me/player ", 200, linked_playing),
+            ("GET /spotify/me/player ", 204, ""),
+        ])?;
+
+        let mut player = Player::default();
+        // Exact URI beats older title+artist match, picking earliest queuedAt among exact matches.
+        player.refresh(&api, &mut p)?;
+        assert_eq!(player.observed, "newer_exact_uri_first");
+        assert!(!b(&p.v["orders"][0], "played"));
+        assert!(!b(&p.v["orders"][2], "played"));
+
+        // linked_from.uri also beats the older title+artist match; the finished order is hidden
+        // while the currently playing order stays visible.
+        player.refresh(&api, &mut p)?;
+        assert!(b(&p.v["orders"][2], "played"));
+        assert!(b(&p.v["orders"][2], "historyHidden"));
+        assert_eq!(player.observed, "newer_linked_from");
+        assert!(!b(&p.v["orders"][0], "played"));
+        assert!(!b(&p.v["orders"][1], "played"));
+        assert!(!b(&p.v["orders"][3], "played"));
+        assert!(!b(&p.v["orders"][3], "historyHidden"));
+
+        // Stopping playback marks the linked_from order played and leaves unplayed orders intact.
+        player.refresh(&api, &mut p)?;
+        assert!(b(&p.v["orders"][3], "played"));
+        assert!(b(&p.v["orders"][3], "historyHidden"));
+        assert!(player.observed.is_empty());
+        assert!(!b(&p.v["orders"][0], "played"));
+        assert!(!b(&p.v["orders"][1], "played"));
+
+        server.join().unwrap()?;
+        std::fs::remove_file(dir.join("settings.bin"))?;
+        std::fs::remove_dir(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn identity_fallback_skips_ambiguous_matches_and_binds_unambiguous_relinked_track() -> Result<()>
+    {
+        let dir = std::env::temp_dir().join(format!("tb-player-{:x}", rand::random::<u128>()));
+        let mut p = Profile::open(dir.clone())?;
+        p.v["broadcaster"] = json!("owner");
+        p.v["spotify"] = json!({"access_token":"test","expires":now()+3600});
+        p.v["orders"] = json!([
+            {
+                "id": "dup_a",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:1111111111111111111111",
+                "trackTitle": "Ахегао",
+                "trackArtist": "Мэйби Бэйби",
+                "queuedAt": 1000
+            },
+            {
+                "id": "dup_b",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:2222222222222222222222",
+                "trackTitle": "Ахегао",
+                "trackArtist": "Мэйби Бэйби",
+                "queuedAt": 2000
+            },
+            {
+                "id": "unique_relinked",
+                "broadcaster": "owner",
+                "status": "done",
+                "uri": "spotify:track:3333333333333333333333",
+                "trackTitle": "Unique Song",
+                "trackArtist": "Unique Artist",
+                "queuedAt": 3000
+            }
+        ]);
+        p.save()?;
+
+        let ambiguous_playing = r#"{"is_playing":true,"progress_ms":10000,"item":{"uri":"spotify:track:9999999999999999999999","type":"track","name":"Ахегао","artists":[{"name":"Мэйби Бэйби"}]}}"#;
+        let unique_playing = r#"{"is_playing":true,"progress_ms":10000,"item":{"uri":"spotify:track:8888888888888888888888","type":"track","name":"Unique Song","artists":[{"name":"Unique Artist"}]}}"#;
+        let (api, server) = serve_spotify(vec![
+            ("GET /spotify/me/player ", 200, ambiguous_playing),
+            ("GET /spotify/me/player ", 200, unique_playing),
+            ("GET /spotify/me/player ", 204, ""),
+            ("GET /spotify/me/player ", 200, ambiguous_playing),
+            ("GET /spotify/me/player ", 204, ""),
+        ])?;
+
+        let mut player = Player::default();
+        // Two waiting orders share title+artist with non-matching URIs -> do not guess.
+        player.refresh(&api, &mut p)?;
+        assert!(player.observed.is_empty());
+
+        // Switching away must not mark either ambiguous order played, while a single
+        // unambiguous title+artist relinked match binds normally.
+        player.refresh(&api, &mut p)?;
+        assert!(!b(&p.v["orders"][0], "played"));
+        assert!(!b(&p.v["orders"][1], "played"));
+        assert_eq!(player.observed, "unique_relinked");
+        assert!(!b(&p.v["orders"][2], "played"));
+
+        // Finishing confirmed playback marks the unambiguous relinked order played.
+        player.refresh(&api, &mut p)?;
+        assert!(b(&p.v["orders"][2], "played"));
+        assert!(player.observed.is_empty());
+        assert!(!b(&p.v["orders"][0], "played"));
+        assert!(!b(&p.v["orders"][1], "played"));
+
+        // Once one duplicate is manually marked played, the remaining single candidate becomes
+        // unambiguous and binds + completes normally.
+        player.mark_played(&mut p, "dup_a")?;
+        player.refresh(&api, &mut p)?;
+        assert_eq!(player.observed, "dup_b");
+        player.refresh(&api, &mut p)?;
+        assert!(b(&p.v["orders"][1], "played"));
+        assert!(player.observed.is_empty());
+
+        server.join().unwrap()?;
+        std::fs::remove_file(dir.join("settings.bin"))?;
+        std::fs::remove_dir(dir)?;
+        Ok(())
+    }
 }
+fn find_waiting_order<'a>(
+    orders: &'a [Value],
+    broadcaster: &str,
+    item: &Value,
+) -> Option<&'a Value> {
+    if broadcaster.is_empty() || !item.is_object() {
+        return None;
+    }
+    let waiting = orders.iter().filter(|o| {
+        s(o, "broadcaster") == broadcaster
+            && !b(o, "played")
+            && !b(o, "historyHidden")
+            && matches!(s(o, "status"), "done" | "queued")
+    });
+    if let Some(exact) = waiting
+        .clone()
+        .filter(|o| orders::matches_spotify_uri(o, item))
+        .min_by_key(|o| n(o, "queuedAt"))
+    {
+        return Some(exact);
+    }
+    let mut identity_matches = waiting.filter(|o| orders::matches_spotify_identity(o, item));
+    let first = identity_matches.next()?;
+    identity_matches.next().is_none().then_some(first)
+}
+
 #[derive(Default)]
 pub struct Player {
     pub data: Value,
@@ -123,36 +447,29 @@ impl Player {
             self.threshold = 0;
             self.latched = false
         }
-        if !uri.is_empty() {
-            let mut dirty = false;
-            if !self.observed.is_empty() && (uri != self.observed_uri || restart) {
-                if let Some(o) = p.v["orders"]
-                    .as_array_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|o| s(o, "id") == self.observed)
-                {
-                    o["played"] = json!(true);
-                    dirty = true
-                }
-                self.observed.clear();
-            }
-            if b(&data, "is_playing")
-                && self.observed.is_empty()
-                && let Some(o) = p.orders().iter().find(|o| {
-                    s(o, "broadcaster") == s(&p.v, "broadcaster")
-                        && s(o, "uri") == uri
-                        && !b(o, "played")
-                        && !b(o, "historyHidden")
-                        && matches!(s(o, "status"), "done" | "queued")
-                })
+        let broadcaster = s(&p.v, "broadcaster").to_owned();
+        let mut dirty = false;
+        if !self.observed.is_empty() && (uri.is_empty() || uri != self.observed_uri || restart) {
+            if let Some(o) = p.order_mut(&broadcaster, &self.observed)
+                && !b(o, "played")
             {
-                self.observed = s(o, "id").into();
-                self.observed_uri = uri.into()
+                o["played"] = json!(true);
+                dirty = true
             }
-            if dirty {
-                p.save()?
-            }
+            self.observed.clear();
+            self.observed_uri.clear();
+        }
+        if !uri.is_empty()
+            && data["item"]["type"] == "track"
+            && b(&data, "is_playing")
+            && self.observed.is_empty()
+            && let Some(o) = find_waiting_order(p.orders(), &broadcaster, &data["item"])
+        {
+            self.observed = s(o, "id").to_owned();
+            self.observed_uri = uri.into()
+        }
+        if dirty {
+            p.save()?
         }
         self.data = data;
         if b(&p.v, "autoHidePlayed") {
@@ -160,17 +477,49 @@ impl Player {
         }
         Ok(())
     }
+    pub fn mark_played(&mut self, p: &mut Profile, order_id: &str) -> Result<()> {
+        let broadcaster = s(&p.v, "broadcaster").to_owned();
+        let mut dirty = false;
+        if let Some(o) = p.order_mut(&broadcaster, order_id)
+            && matches!(s(o, "status"), "done" | "queued")
+            && !b(o, "played")
+        {
+            o["played"] = json!(true);
+            dirty = true;
+        }
+        if self.observed == order_id {
+            self.observed.clear();
+            self.observed_uri.clear();
+        }
+        if dirty {
+            p.save()?;
+            if b(&p.v, "autoHidePlayed") {
+                self.clean(p)?;
+            }
+        }
+        Ok(())
+    }
     pub fn clean(&self, p: &mut Profile) -> Result<()> {
         let mut dirty = false;
-        for o in p.v["orders"].as_array_mut().unwrap() {
-            if o["status"] == "done"
-                && b(o, "played")
-                && !b(o, "historyHidden")
-                && s(o, "id") != self.observed
-                && s(o, "uri") != self.uri()
-            {
-                o["historyHidden"] = json!(true);
-                dirty = true
+        let item = &self.data["item"];
+        let has_current = !self.uri().is_empty() && item.is_object();
+        let has_exact_uri_match = has_current
+            && p.orders()
+                .iter()
+                .any(|o| orders::matches_spotify_uri(o, item));
+        if let Some(orders) = p.v["orders"].as_array_mut() {
+            for o in orders {
+                let is_current = (!self.observed.is_empty() && s(o, "id") == self.observed)
+                    || (has_current
+                        && (orders::matches_spotify_uri(o, item)
+                            || (self.observed.is_empty()
+                                && !has_exact_uri_match
+                                && orders::matches_spotify_identity(o, item))));
+                if o["status"] == "done" && b(o, "played") && !b(o, "historyHidden") && !is_current
+                {
+                    o["historyHidden"] = json!(true);
+                    dirty = true
+                }
             }
         }
         if dirty {

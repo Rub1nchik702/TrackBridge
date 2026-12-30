@@ -8,15 +8,35 @@ use url::Url;
 
 static SPOTIFY_PATH_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^/(?:intl-[A-Za-z0-9-]+/)?track/([A-Za-z0-9]{22})/?$").unwrap());
-static CLEAN_PRESENTATION_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)[\[(]\s*(?:official (?:music )?(?:audio|video)|lyrics?(?: video)?|music video|visuali[sz]er|song|4k|hd)\s*[\])]").unwrap()
+static PRESENTATION_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(?:official(?:\s+(?:music|lyric[s]?|hd|4k|animated|performance|studio))?\s+(?:audio|video|visuali[sz]er|mv|soundtrack)|lyrics?(?:\s+video)?|music\s+video|visuali[sz]er|audio(?:\s+only)?|full\s+(?:audio|song)|mv|song|4k(?:\s+upgrade)?|hd(?:\s+upgrade)?|hq|explicit(?:\s+version)?|prod\.?(?:\s+by)?\s+.+|официальн(?:ый|ое)\s+(?:клип|видео|аудио)|премьера(?:\s+(?:клипа|трека|песни|видео))?(?:\s+\d{4})?|клип(?:\s+\d{4})?|аудио|лирик[\s-]?видео|текст(?:\s+песни)?)$",
+    )
+    .unwrap()
+});
+static FEAT_TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^(?:feat\.?|ft\.?|featuring|with)\s+.+$").unwrap());
+static SOURCE_TAG_HINT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)^from\s+(?:the\s+|["'“«]|.*(?::|\b(?:album|soundtrack|ost|edition|deluxe|movie|film|series|game|motion\s+picture|netflix|disney|hbo|amazon|musical|anime)\b))"#,
+    )
+    .unwrap()
 });
 static CLEAN_SUFFIX_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\s*(?:\||[-–—])\s*(?:official (?:music )?(?:video|audio)|lyric[s]? video)\s*$")
-        .unwrap()
+    Regex::new(
+        r"(?i)(?:\s*(?:\||[-–—])\s*|\s+)(?:official(?:\s+(?:music|lyric[s]?|hd|4k|animated|performance|studio))?\s+(?:video|audio|visuali[sz]er|mv|soundtrack)|lyric[s]?\s+video|music\s+video|official\s+mv|официальн(?:ый|ое)\s+(?:клип|видео|аудио)|премьера\s+(?:клипа|трека|песни))\s*$",
+    )
+    .unwrap()
 });
-static CHANNEL_SUFFIX_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)(?:\s*-\s*Topic|\s*VEVO)$").unwrap());
+static TRAILING_SPLIT_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?:\s*\|\s*|\s+[-–—]\s+)").unwrap());
+static CHANNEL_SUFFIX_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:\s*-\s*Topic|\s*VEVO|\s+Official(?:\s+(?:Channel|Music|Artist|TV))?|\s+(?:Music|Channel|TV))$",
+    )
+    .unwrap()
+});
+static VEVO_SUFFIX_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s*VEVO$").unwrap());
 static TITLE_DASH_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.+?)\s+[-–—]\s+(.+)$").unwrap());
 static SEARCH_DASH_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+[-–—]\s+").unwrap());
@@ -70,18 +90,530 @@ pub fn youtube(raw: &str) -> Option<String> {
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))
     .then_some(id)
 }
+fn collapse_whitespace(raw: &str) -> String {
+    raw.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn is_presentation_tag(inner: &str) -> bool {
+    PRESENTATION_TAG_RE.is_match(inner.trim())
+}
+
+fn is_source_tag(inner: &str, square_brackets: bool) -> bool {
+    let trimmed = inner.trim();
+    if square_brackets {
+        trimmed
+            .get(..5)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("from "))
+            && trimmed.len() > 5
+    } else {
+        SOURCE_TAG_HINT_RE.is_match(trimmed)
+    }
+}
+
+fn strip_brackets_matching(raw: &str, mut predicate: impl FnMut(&str, bool) -> bool) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.char_indices();
+    while let Some((start, ch)) = chars.next() {
+        if let Some((close_ch, is_bracket)) = match ch {
+            '(' => Some((')', false)),
+            '（' => Some(('）', false)),
+            '[' => Some((']', true)),
+            '［' => Some(('］', true)),
+            '【' => Some(('】', true)),
+            _ => None,
+        } {
+            let mut depth = 1usize;
+            let content_start = start + ch.len_utf8();
+            let mut scan = chars.clone();
+            let mut close_end = None;
+            for (idx, c) in scan.by_ref() {
+                if c == ch {
+                    depth += 1;
+                } else if c == close_ch {
+                    depth -= 1;
+                    if depth == 0 {
+                        close_end = Some(idx);
+                        break;
+                    }
+                }
+            }
+            if let Some(end) = close_end {
+                let inner = raw[content_start..end].trim();
+                if predicate(inner, is_bracket) {
+                    out.push(' ');
+                    chars = scan;
+                    continue;
+                }
+            }
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn strip_brackets(raw: &str, strip_all: bool) -> String {
+    strip_brackets_matching(raw, |inner, is_bracket| {
+        strip_all || is_presentation_tag(inner) || is_source_tag(inner, is_bracket)
+    })
+}
+
+fn strip_feat_brackets(raw: &str) -> String {
+    collapse_whitespace(&strip_brackets_matching(raw, |inner, _| {
+        FEAT_TAG_RE.is_match(inner)
+    }))
+}
+
+fn unwrap_brackets(raw: &str) -> String {
+    let replaced: String = raw
+        .chars()
+        .map(|c| {
+            if matches!(
+                c,
+                '(' | ')'
+                    | '['
+                    | ']'
+                    | '（'
+                    | '）'
+                    | '［'
+                    | '］'
+                    | '【'
+                    | '】'
+                    | '「'
+                    | '」'
+                    | '『'
+                    | '』'
+            ) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    collapse_whitespace(&replaced)
+}
+
 fn clean(raw: &str) -> String {
     // Preserve edition names like "(Live)" and "(Acoustic)".
-    let stripped = CLEAN_PRESENTATION_RE.replace_all(raw, " ");
-    CLEAN_SUFFIX_RE
-        .replace(&stripped, "")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    let stripped = strip_brackets(raw, false);
+    let mut cur = collapse_whitespace(&CLEAN_SUFFIX_RE.replace(&stripped, ""));
+    while let Some(m) = TRAILING_SPLIT_RE.find_iter(&cur).last() {
+        let lhs = cur[..m.start()].trim();
+        let rhs = cur[m.end()..].trim();
+        if lhs.is_empty() || !is_source_tag(rhs, false) {
+            break;
+        }
+        cur = collapse_whitespace(&CLEAN_SUFFIX_RE.replace(lhs, ""));
+    }
+    cur
+}
+
+fn split_camel_case(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 4);
+    let mut prev: Option<char> = None;
+    for ch in raw.chars() {
+        if prev.is_some_and(|p| p.is_lowercase()) && ch.is_uppercase() {
+            out.push(' ');
+        }
+        out.push(ch);
+        prev = Some(ch);
+    }
+    out
 }
 
 fn channel(raw: &str) -> String {
-    CHANNEL_SUFFIX_RE.replace(raw.trim(), "").trim().to_owned()
+    let trimmed = raw.trim();
+    if VEVO_SUFFIX_RE.is_match(trimmed) {
+        let base = VEVO_SUFFIX_RE.replace(trimmed, "");
+        let base = base.trim();
+        return if base.contains(char::is_whitespace) {
+            base.to_owned()
+        } else {
+            split_camel_case(base)
+        };
+    }
+    let stripped = CHANNEL_SUFFIX_RE.replace(trimmed, "").trim().to_owned();
+    if stripped.is_empty() {
+        trimmed.to_owned()
+    } else {
+        stripped
+    }
+}
+
+fn channel_names(raw: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut push = |candidate: &str| {
+        let n = norm(&channel(candidate));
+        if !n.is_empty() && !names.contains(&n) {
+            names.push(n);
+        }
+    };
+    push(raw);
+    for part in raw.split('/') {
+        push(part);
+    }
+    names
+}
+
+fn compact(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn artist_matches(a: &str, b: &str) -> bool {
+    !a.is_empty() && !b.is_empty() && (a == b || compact(a) == compact(b))
+}
+
+fn is_connector_word(word: &str) -> bool {
+    matches!(
+        word,
+        "feat" | "ft" | "featuring" | "with" | "x" | "and" | "и"
+    )
+}
+
+fn is_search_noise(word: &str) -> bool {
+    matches!(
+        word,
+        "official"
+            | "video"
+            | "audio"
+            | "music"
+            | "lyrics"
+            | "lyric"
+            | "visualizer"
+            | "visualiser"
+            | "mv"
+            | "hd"
+            | "4k"
+            | "hq"
+            | "full"
+            | "song"
+            | "from"
+            | "original"
+            | "soundtrack"
+            | "ost"
+            | "album"
+            | "deluxe"
+            | "edition"
+            | "version"
+            | "ver"
+            | "explicit"
+            | "cover"
+            | "prod"
+            | "feat"
+            | "ft"
+            | "featuring"
+            | "клип"
+            | "премьера"
+            | "официальныи"
+            | "официальное"
+            | "аудио"
+            | "видео"
+            | "песня"
+    )
+}
+
+fn is_stopword(word: &str) -> bool {
+    is_search_noise(word)
+        || matches!(
+            word,
+            "the"
+                | "and"
+                | "for"
+                | "with"
+                | "that"
+                | "this"
+                | "remaster"
+                | "remastered"
+                | "theme"
+                | "score"
+                | "game"
+                | "movie"
+                | "series"
+                | "remix"
+                | "live"
+                | "acoustic"
+                | "slowed"
+                | "reverb"
+                | "instrumental"
+                | "karaoke"
+                | "nightcore"
+                | "radio"
+                | "edit"
+                | "кавер"
+                | "ремикс"
+                | "акустика"
+                | "лаив"
+                | "минус"
+                | "караоке"
+        )
+}
+
+fn edition_tags(raw: &str) -> Vec<&'static str> {
+    let normalized = norm(raw);
+    let mut tags = Vec::new();
+    let mut add = |tag: &'static str| {
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    };
+    for word in normalized.split_whitespace() {
+        match word {
+            "live" | "лаив" | "концерт" => add("live"),
+            "acoustic" | "unplugged" | "акустика" => add("acoustic"),
+            "remix" | "ремикс" | "bootleg" | "vip" => add("remix"),
+            "remaster" | "remastered" | "ремастер" => add("remaster"),
+            "slowed" | "reverb" | "sped" | "speedup" | "nightcore" => add("slowed"),
+            "instrumental" | "karaoke" | "инструментал" | "караоке" | "минус" => {
+                add("instrumental")
+            }
+            "cover" | "кавер" | "fingerstyle" | "tribute" | "lullaby" | "8bit" => add("cover"),
+            "mashup" => add("mashup"),
+            _ => {}
+        }
+    }
+    tags.sort_unstable();
+    tags
+}
+
+fn contains_phrase(haystack: &[&str], needle: &[&str]) -> bool {
+    !needle.is_empty() && haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+fn strip_phrase_once<'a>(haystack: &[&'a str], needle: &[&str]) -> Option<Vec<&'a str>> {
+    if needle.is_empty() {
+        return None;
+    }
+    let pos = haystack.windows(needle.len()).position(|w| w == needle)?;
+    let mut rest = Vec::with_capacity(haystack.len() - needle.len());
+    rest.extend_from_slice(&haystack[..pos]);
+    rest.extend_from_slice(&haystack[pos + needle.len()..]);
+    Some(rest)
+}
+
+fn distinctive_tokens<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
+    let mut set: Vec<&'a str> = tokens
+        .iter()
+        .copied()
+        .filter(|w| w.chars().count() >= 2 && !is_stopword(w))
+        .collect();
+    set.sort_unstable();
+    set.dedup();
+    set
+}
+
+fn accounted_by_track_and_artists(
+    full_tokens: &[&str],
+    cand_tokens: &[&str],
+    artists: &[String],
+) -> bool {
+    let Some(mut rest) = strip_phrase_once(full_tokens, cand_tokens) else {
+        return false;
+    };
+    let mut matched_artist = false;
+    let mut sorted_artists: Vec<&str> = artists.iter().map(String::as_str).collect();
+    sorted_artists.sort_by_key(|a| std::cmp::Reverse(a.len()));
+    for artist in sorted_artists {
+        let artist_tokens: Vec<&str> = artist.split_whitespace().collect();
+        if let Some(next) = strip_phrase_once(&rest, &artist_tokens) {
+            rest = next;
+            matched_artist = true;
+        }
+    }
+    matched_artist && rest.iter().all(|w| is_connector_word(w))
+}
+
+const TITLE_ALIASES: &[(&str, &str)] = &[("愚カシイ機械", "The Wretched Automatons")];
+
+fn replace_alias(raw: &str, from: &str, to: &str) -> Option<String> {
+    if from.is_empty() || raw.len() < from.len() {
+        return None;
+    }
+    let mut out = String::with_capacity(raw.len());
+    let mut replaced = false;
+    let mut cursor = 0usize;
+    let ascii_from = from.is_ascii();
+
+    while cursor < raw.len() {
+        let matched = if ascii_from {
+            raw.get(cursor..cursor + from.len()).is_some_and(|slice| {
+                if !slice.eq_ignore_ascii_case(from) {
+                    return false;
+                }
+                let prev_ok = raw[..cursor]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !c.is_ascii_alphanumeric());
+                let next_ok = raw[cursor + from.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_ascii_alphanumeric());
+                prev_ok && next_ok
+            })
+        } else {
+            raw[cursor..].starts_with(from)
+        };
+
+        if matched {
+            let need_leading_space = raw[..cursor]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric())
+                && to.chars().next().is_some_and(|c| c.is_alphanumeric())
+                && !out.ends_with(char::is_whitespace);
+            if need_leading_space {
+                out.push(' ');
+            }
+            out.push_str(to);
+            let after = cursor + from.len();
+            let need_trailing_space = raw[after..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric())
+                && to.chars().next_back().is_some_and(|c| c.is_alphanumeric());
+            if need_trailing_space {
+                out.push(' ');
+            }
+            cursor = after;
+            replaced = true;
+        } else if let Some(ch) = raw[cursor..].chars().next() {
+            out.push(ch);
+            cursor += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    replaced.then(|| collapse_whitespace(&out))
+}
+
+fn alias_substitutions(raw: &str) -> Vec<(String, &'static str)> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(norm(raw));
+    for &(left, right) in TITLE_ALIASES {
+        for (from, to) in [(left, right), (right, left)] {
+            if let Some(replaced) = replace_alias(raw, from, to) {
+                let key = norm(&replaced);
+                if !key.is_empty() && seen.insert(key) {
+                    out.push((replaced, to));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn title_with_aliases(raw: &str) -> Vec<String> {
+    let mut out = vec![raw.to_owned()];
+    for (replaced, _) in alias_substitutions(raw) {
+        out.push(replaced);
+    }
+    out
+}
+
+fn expand_name_variants(base_variants: &[String]) -> Vec<String> {
+    let mut variants = base_variants.to_vec();
+    for base in base_variants {
+        for (replaced, _) in alias_substitutions(base) {
+            let key = norm(&replaced);
+            if !key.is_empty() && !variants.contains(&key) {
+                variants.push(key);
+            }
+        }
+    }
+    variants
+}
+
+fn canonicalize_alias_norm(normalized: &str) -> String {
+    let mut current = normalized.to_owned();
+    for &(left, right) in TITLE_ALIASES {
+        let left_norm = norm(left);
+        let right_norm = norm(right);
+        if let Some(replaced) = replace_alias(&current, &left_norm, &right_norm) {
+            current = norm(&replaced);
+        }
+    }
+    current
+}
+
+fn album_edition_key(raw_album: &str) -> String {
+    let album_norm = norm(raw_album);
+    if album_norm.is_empty() {
+        return String::new();
+    }
+    let tokens: Vec<&str> = album_norm.split_whitespace().collect();
+    let is_distinct_edition_album = !edition_tags(raw_album).is_empty()
+        || tokens.iter().any(|w| {
+            matches!(
+                *w,
+                "soundtrack"
+                    | "ost"
+                    | "score"
+                    | "ver"
+                    | "version"
+                    | "remake"
+                    | "rebirth"
+                    | "arrange"
+                    | "arranged"
+                    | "arrangement"
+                    | "arrangements"
+                    | "orchestra"
+                    | "orchestral"
+                    | "symphonic"
+                    | "piano"
+                    | "rerecorded"
+                    | "reissue"
+                    | "anniversary"
+            )
+        });
+    if is_distinct_edition_album {
+        album_norm
+    } else {
+        String::new()
+    }
+}
+
+#[derive(Clone, Debug)]
+struct MatchedCandidate {
+    uri: String,
+    group_name: String,
+    artists: Vec<String>,
+    album_edition: String,
+    duration_ms: i64,
+    item: Value,
+}
+
+impl MatchedCandidate {
+    fn same_recording(&self, other: &Self) -> bool {
+        self.group_name == other.group_name
+            && self.artists == other.artists
+            && self.album_edition == other.album_edition
+            && (self.duration_ms <= 0
+                || other.duration_ms <= 0
+                || (self.duration_ms - other.duration_ms).abs() <= 10_000)
+    }
+}
+
+fn has_distinct_recordings(matches: &[MatchedCandidate]) -> bool {
+    for (idx, a) in matches.iter().enumerate() {
+        if matches[idx + 1..].iter().any(|b| !a.same_recording(b)) {
+            return true;
+        }
+    }
+    false
+}
+
+fn track_name_variants(raw_name: &str) -> Vec<String> {
+    let mut variants = Vec::new();
+    for candidate in [
+        norm(raw_name),
+        norm(&clean(raw_name)),
+        norm(&strip_feat_brackets(&clean(raw_name))),
+    ] {
+        if !candidate.is_empty() && !variants.contains(&candidate) {
+            variants.push(candidate);
+        }
+    }
+    variants
 }
 
 // A subtitle may appear before a dash on YouTube and in parentheses on Spotify.
@@ -93,10 +625,14 @@ fn title_forms(raw: &str) -> Vec<String> {
     forms
 }
 
-pub(crate) fn match_results(title: &str, author: &str, items: &[Value]) -> Result<Option<String>> {
-    let forms = title_forms(title);
-    let channel = norm(&channel(author));
-    let mut found = None;
+fn collect_matched_candidates(title: &str, author: &str, items: &[Value]) -> Vec<MatchedCandidate> {
+    let title_variants: Vec<Vec<String>> = title_with_aliases(title)
+        .iter()
+        .map(|variant| title_forms(variant))
+        .collect();
+    let yt_editions = edition_tags(title);
+    let channels = channel_names(author);
+    let mut matches = Vec::new();
     for t in items {
         if t["is_playable"] == false || t["restrictions"].as_object().is_some_and(|v| !v.is_empty())
         {
@@ -105,7 +641,12 @@ pub(crate) fn match_results(title: &str, author: &str, items: &[Value]) -> Resul
         let Some(uri) = spotify(s(t, "uri")) else {
             continue;
         };
-        let name = norm(s(t, "name"));
+        let raw_name = s(t, "name");
+        if edition_tags(raw_name) != yt_editions {
+            continue;
+        }
+        let base_name_variants = track_name_variants(raw_name);
+        let name_variants = expand_name_variants(&base_name_variants);
         let Some(rows) = t["artists"].as_array() else {
             continue;
         };
@@ -114,29 +655,67 @@ pub(crate) fn match_results(title: &str, author: &str, items: &[Value]) -> Resul
             .map(|v| norm(s(v, "name")))
             .filter(|v| !v.is_empty())
             .collect();
-        if artists.is_empty() || name.is_empty() {
+        if artists.is_empty() || name_variants.is_empty() {
             continue;
         }
-        let full = &forms[0];
-        let credited = artists
+        let raw_album = s(&t["album"], "name");
+        let album = norm(raw_album);
+        let cleaned_album = norm(&clean(raw_album));
+        let channel_hit = artists
             .iter()
-            .any(|a| *full == format!("{a} {name}") || *full == format!("{name} {a}"))
-            || *full == format!("{} {name}", artists.join(" "));
-        let from_artist = artists.contains(&channel) && forms.contains(&name);
-        if !(credited || from_artist) {
+            .any(|a| channels.iter().any(|ch| artist_matches(a, ch)));
+        let matched = title_variants.iter().any(|forms| {
+            let full = &forms[0];
+            let full_tokens: Vec<&str> = full.split_whitespace().collect();
+            let album_matches = |cand: &str, alb: &str| {
+                !alb.is_empty()
+                    && (*full == format!("{cand} {alb}") || *full == format!("{alb} {cand}"))
+            };
+            name_variants.iter().any(|cand| {
+                let cand_tokens: Vec<&str> = cand.split_whitespace().collect();
+                let credited = artists
+                    .iter()
+                    .any(|a| *full == format!("{a} {cand}") || *full == format!("{cand} {a}"))
+                    || *full == format!("{} {cand}", artists.join(" "))
+                    || accounted_by_track_and_artists(&full_tokens, &cand_tokens, &artists);
+                let from_artist = channel_hit && forms.iter().any(|f| f == cand);
+                let from_album = album_matches(cand, &album)
+                    || (!cleaned_album.is_empty()
+                        && cleaned_album != album
+                        && album_matches(cand, &cleaned_album));
+                credited || from_artist || from_album
+            })
+        });
+        if !matched {
             continue;
         }
+        let base_group = base_name_variants
+            .last()
+            .cloned()
+            .unwrap_or_else(|| norm(raw_name));
+        let group_name = canonicalize_alias_norm(&base_group);
         artists.sort();
-        let group = (name, artists);
-        if let Some((earlier, _)) = &found {
-            if earlier != &group {
-                return Err(NeedsTrack(Vec::new()).into());
-            }
-        } else {
-            found = Some((group, uri))
-        }
+        matches.push(MatchedCandidate {
+            uri,
+            group_name,
+            artists,
+            album_edition: album_edition_key(raw_album),
+            duration_ms: n(t, "duration_ms"),
+            item: t.clone(),
+        });
     }
-    Ok(found.map(|(_, uri)| uri))
+    matches
+}
+
+pub(crate) fn match_results(title: &str, author: &str, items: &[Value]) -> Result<Option<String>> {
+    let matches = collect_matched_candidates(title, author, items);
+    let Some(first) = matches.first() else {
+        return Ok(None);
+    };
+    if has_distinct_recordings(&matches) {
+        return Err(NeedsTrack(Vec::new()).into());
+    }
+    Ok(Some(first.uri.clone()))
 }
 fn norm(s: &str) -> String {
     s.nfd()
@@ -148,16 +727,317 @@ fn norm(s: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
-fn plausible_candidate(title_words: &str, channel_name: &str, t: &Value) -> bool {
-    let name = norm(s(t, "name"));
-    !name.is_empty()
-        && title_words
-            .split_whitespace()
-            .any(|word| word.len() >= 3 && name.split_whitespace().any(|n| n == word))
-        && t["artists"].as_array().is_some_and(|v| {
-            v.iter()
-                .any(|artist| norm(s(artist, "name")) == channel_name)
+fn score_candidate(title: &str, author: &str, t: &Value) -> Option<i32> {
+    title_with_aliases(title)
+        .iter()
+        .filter_map(|variant| score_candidate_single(variant, author, t))
+        .max()
+}
+fn score_candidate_single(title: &str, author: &str, t: &Value) -> Option<i32> {
+    if t["is_playable"] == false || t["restrictions"].as_object().is_some_and(|v| !v.is_empty()) {
+        return None;
+    }
+    let raw_name = s(t, "name");
+    let base_variants = track_name_variants(raw_name);
+    let name_variants = expand_name_variants(&base_variants);
+    if name_variants.is_empty() {
+        return None;
+    }
+    let rows = t["artists"].as_array()?;
+    let artists: Vec<String> = rows
+        .iter()
+        .map(|artist| norm(s(artist, "name")))
+        .filter(|a| !a.is_empty())
+        .collect();
+    if artists.is_empty() {
+        return None;
+    }
+
+    let title_norm = norm(title);
+    let title_tokens: Vec<&str> = title_norm.split_whitespace().collect();
+    if title_tokens.is_empty() {
+        return None;
+    }
+    let title_sig = distinctive_tokens(&title_tokens);
+    let variant_tokens: Vec<Vec<&str>> = name_variants
+        .iter()
+        .map(|v| v.split_whitespace().collect())
+        .collect();
+    let channels = channel_names(author);
+    let channel_artist_hit = artists
+        .iter()
+        .any(|a| channels.iter().any(|ch| artist_matches(a, ch)));
+
+    let mut title_artist_rest: Option<Vec<&str>> = None;
+    for artist in &artists {
+        if artist.chars().count() < 2 || is_stopword(artist) {
+            continue;
+        }
+        let artist_tokens: Vec<&str> = artist.split_whitespace().collect();
+        if let Some(remaining) = strip_phrase_once(&title_tokens, &artist_tokens)
+            && !remaining.is_empty()
+        {
+            title_artist_rest = Some(remaining);
+            break;
+        }
+    }
+    let title_artist_hit = title_artist_rest.is_some();
+    let artist_hit = channel_artist_hit || title_artist_hit;
+    let track_haystack: &[&str] = title_artist_rest.as_deref().unwrap_or(&title_tokens);
+
+    let name_phrase_hit = variant_tokens
+        .iter()
+        .any(|cand| contains_phrase(track_haystack, cand));
+    let channel_word_overlap = channel_artist_hit
+        && title_tokens
+            .iter()
+            .any(|word| word.len() >= 3 && variant_tokens.iter().any(|cand| cand.contains(word)));
+    let track_overlap_count = track_haystack
+        .iter()
+        .filter(|word| {
+            word.chars().count() >= 3
+                && !is_stopword(word)
+                && variant_tokens.iter().any(|cand| cand.contains(word))
         })
+        .count();
+
+    let album = norm(s(&t["album"], "name"));
+    let album_tokens: Vec<&str> = album.split_whitespace().collect();
+    let mut album_overlap_count = 0usize;
+    if !album_tokens.is_empty() {
+        for cand_tokens in &variant_tokens {
+            if cand_tokens.len() < 2 && cand_tokens.iter().all(|w| w.chars().count() < 3) {
+                continue;
+            }
+            if let Some(remaining) = strip_phrase_once(&title_tokens, cand_tokens) {
+                let hits = remaining
+                    .iter()
+                    .filter(|word| {
+                        word.chars().count() >= 3
+                            && !is_stopword(word)
+                            && album_tokens.contains(word)
+                    })
+                    .count();
+                album_overlap_count = album_overlap_count.max(hits);
+            }
+        }
+    }
+
+    let mut sp_all_tokens: Vec<&str> = Vec::new();
+    for cand in &variant_tokens {
+        sp_all_tokens.extend(cand.iter().copied());
+    }
+    for a in &artists {
+        sp_all_tokens.extend(a.split_whitespace());
+    }
+    sp_all_tokens.extend(album_tokens.iter().copied());
+    let sp_all_sig = distinctive_tokens(&sp_all_tokens);
+    let best_name_sig = variant_tokens
+        .iter()
+        .map(|cand| distinctive_tokens(cand))
+        .max_by_key(|sig| {
+            let hits = sig.iter().filter(|w| title_sig.contains(w)).count();
+            (hits, sig.len())
+        })
+        .unwrap_or_default();
+
+    let yt_explained_count = title_sig.iter().filter(|w| sp_all_sig.contains(w)).count();
+    let sp_name_explained_count = best_name_sig
+        .iter()
+        .filter(|w| title_sig.contains(w))
+        .count();
+    let yt_ratio = if title_sig.is_empty() {
+        0.0
+    } else {
+        yt_explained_count as f32 / title_sig.len() as f32
+    };
+    let sp_ratio = if best_name_sig.is_empty() {
+        0.0
+    } else {
+        sp_name_explained_count as f32 / best_name_sig.len() as f32
+    };
+
+    let exact_word_set = title_sig.len() >= 2
+        && variant_tokens
+            .iter()
+            .any(|cand| distinctive_tokens(cand) == title_sig);
+    let mutual_overlap = title_sig.len() >= 2
+        && best_name_sig.len() >= 2
+        && sp_name_explained_count >= 2
+        && sp_ratio >= 0.75
+        && yt_ratio >= 0.70;
+
+    let gate_a = channel_artist_hit && (channel_word_overlap || name_phrase_hit);
+    let gate_b = title_artist_hit && (name_phrase_hit || track_overlap_count >= 1);
+    let gate_c = album_overlap_count >= 1
+        && variant_tokens.iter().any(|cand| {
+            (cand.len() >= 2 || cand.iter().any(|w| w.chars().count() >= 3))
+                && contains_phrase(&title_tokens, cand)
+        });
+    let gate_d = exact_word_set || mutual_overlap;
+
+    if !(gate_a || gate_b || gate_c || gate_d) {
+        return None;
+    }
+
+    let yt_editions = edition_tags(title);
+    let sp_editions = edition_tags(raw_name);
+    let unwanted_alt = sp_editions
+        .iter()
+        .any(|tag| matches!(*tag, "instrumental" | "cover") && !yt_editions.contains(tag));
+
+    let mut score: i32 = 0;
+    if artist_hit {
+        score += 300;
+    }
+    if name_phrase_hit {
+        score += 250;
+    }
+    score += (sp_ratio * 200.0) as i32;
+    score += (yt_ratio * 200.0) as i32;
+    if album_overlap_count >= 1 {
+        score += (150 + (album_overlap_count.saturating_sub(1) as i32) * 50).min(250);
+    }
+    if sp_editions == yt_editions {
+        score += 40;
+    }
+    if unwanted_alt {
+        score -= 120;
+    }
+    score += (n(t, "popularity").clamp(0, 100) / 2) as i32;
+    Some(score)
+}
+#[cfg(test)]
+fn plausible_candidate(title_words: &str, channel_name: &str, t: &Value) -> bool {
+    score_candidate(title_words, channel_name, t).is_some()
+}
+fn distill_keywords(raw: &str) -> String {
+    raw.split_whitespace()
+        .filter(|word| {
+            let n = norm(word);
+            !n.is_empty() && !is_search_noise(&n)
+        })
+        .take(8)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+fn search_queries(title: &str, author: &str) -> Vec<String> {
+    let mut queries = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut push = |raw: String| {
+        let q = collapse_whitespace(&raw);
+        let key = norm(&q);
+        if !key.is_empty() && seen.insert(key) {
+            queries.push(q);
+        }
+    };
+
+    let unwrapped = unwrap_brackets(title);
+    if title.chars().any(|c| {
+        matches!(
+            c,
+            '【' | '】' | '「' | '」' | '『' | '』' | '（' | '）' | '［' | '］'
+        )
+    }) {
+        push(unwrapped.clone());
+    } else {
+        push(title.to_owned());
+    }
+
+    let stripped = collapse_whitespace(
+        strip_brackets(title, true)
+            .split('|')
+            .next()
+            .unwrap_or(title),
+    );
+    if !stripped.is_empty() && stripped != title {
+        push(stripped.clone());
+    }
+
+    let distilled = distill_keywords(&unwrapped);
+    if !distilled.is_empty() {
+        push(distilled);
+    }
+
+    let core = if stripped.is_empty() {
+        title
+    } else {
+        stripped.as_str()
+    };
+    let parts: Vec<&str> = SEARCH_DASH_RE.split(core).collect();
+    if parts.len() >= 3 {
+        push(format!("{} - {}", parts[0], parts[1]));
+    }
+
+    let aliases = alias_substitutions(title);
+    for (alias_title, alias_target) in &aliases {
+        let alias_unwrapped = unwrap_brackets(alias_title);
+        let alias_distilled = distill_keywords(&alias_unwrapped);
+        if !alias_distilled.is_empty() {
+            push(alias_distilled);
+        }
+        let alias_stripped = collapse_whitespace(
+            strip_brackets(alias_title, true)
+                .split('|')
+                .next()
+                .unwrap_or(alias_title),
+        );
+        if !alias_stripped.is_empty() && alias_stripped != *alias_title {
+            push(alias_stripped);
+        }
+        push((*alias_target).to_owned());
+    }
+
+    if !author.is_empty() {
+        let author_norm = norm(author);
+        let title_norm = norm(title);
+        let title_tokens: Vec<&str> = title_norm.split_whitespace().collect();
+        let author_tokens: Vec<&str> = author_norm.split_whitespace().collect();
+        let author_in_title = !author_tokens.is_empty()
+            && (contains_phrase(&title_tokens, &author_tokens)
+                || title_tokens
+                    .iter()
+                    .any(|token| artist_matches(token, &author_norm)));
+
+        if !author_in_title {
+            push(format!("{core} {author}"));
+            push(format!("{title} {author}"));
+        }
+        if let Some(m) = SEARCH_DASH_RE.find(title) {
+            let right = title[m.end()..].trim();
+            if !right.is_empty() {
+                let stripped_right = collapse_whitespace(
+                    strip_brackets(right, true)
+                        .split('|')
+                        .next()
+                        .unwrap_or(right),
+                );
+                if !stripped_right.is_empty() {
+                    push(format!("{stripped_right} {author}"));
+                }
+                push(format!("{right} {author}"));
+            }
+        }
+        let first = SEARCH_DASH_RE.split(title).next().unwrap_or(title);
+        if first != title {
+            let first_head = first.split('(').next().unwrap_or(first).trim();
+            if !first_head.is_empty() && !artist_matches(&norm(first_head), &author_norm) {
+                push(format!("{first_head} {author}"));
+            }
+        }
+        for (_, alias_target) in &aliases {
+            if !author_in_title {
+                push(format!("{alias_target} {author}"));
+            }
+        }
+    }
+
+    for (alias_title, _) in &aliases {
+        push(alias_title.clone());
+    }
+
+    queries.truncate(6);
+    queries
 }
 #[derive(Debug)]
 struct NeedsTrack(Vec<Value>);
@@ -215,6 +1095,79 @@ fn candidate_summary(t: &Value) -> Option<Value> {
         "explicit": b(t, "explicit"),
     }))
 }
+fn resolve_youtube_meta(
+    a: &Api,
+    p: &mut Profile,
+    raw_title: &str,
+    raw_author: &str,
+) -> Result<String> {
+    let title = clean(raw_title);
+    if title.is_empty() {
+        return Err(Reject("Нет названия / Missing title").into());
+    }
+    let author = channel(raw_author);
+    let queries = search_queries(&title, &author);
+    let mut scored: std::collections::HashMap<String, (i32, i64, Value)> =
+        std::collections::HashMap::new();
+    let mut matched: Vec<MatchedCandidate> = Vec::new();
+    let upsert_candidate =
+        |map: &mut std::collections::HashMap<String, (i32, i64, Value)>, t: &Value, score: i32| {
+            if let Some(summary) = candidate_summary(t) {
+                let uri = s(&summary, "uri").to_owned();
+                let pop = n(t, "popularity");
+                map.entry(uri)
+                    .and_modify(|existing| {
+                        if (score, pop) > (existing.0, existing.1) {
+                            *existing = (score, pop, summary.clone());
+                        }
+                    })
+                    .or_insert((score, pop, summary));
+            }
+        };
+    for query in queries {
+        let result = a.call(
+            p,
+            true,
+            "GET",
+            &format!("search?type=track&limit=10&q={}", enc(&query)),
+            None,
+        )?;
+        let items = result["tracks"]["items"]
+            .as_array()
+            .context("Invalid Spotify search response")?;
+        for t in items {
+            if let Some(score) = score_candidate(&title, raw_author, t) {
+                upsert_candidate(&mut scored, t, score);
+            }
+        }
+        let query_matches = collect_matched_candidates(&title, raw_author, items);
+        for m in &query_matches {
+            let score = score_candidate(&title, raw_author, &m.item).unwrap_or(1);
+            upsert_candidate(&mut scored, &m.item, score);
+        }
+        matched.extend(query_matches);
+    }
+    if let Some(first) = matched.first()
+        && !has_distinct_recordings(&matched)
+    {
+        return Ok(first.uri.clone());
+    }
+    if !scored.is_empty() {
+        let mut rows: Vec<_> = scored.values().collect();
+        rows.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| b.1.cmp(&a.1))
+                .then_with(|| s(&a.2, "uri").cmp(s(&b.2, "uri")))
+        });
+        let top = rows
+            .into_iter()
+            .take(5)
+            .map(|(_, _, v)| v.clone())
+            .collect();
+        return Err(NeedsTrack(top).into());
+    }
+    Err(Reject("Трек не найден / No matching track").into())
+}
 fn resolve(a: &Api, p: &mut Profile, raw: &str) -> Result<String> {
     if let Some(uri) = spotify(raw) {
         return Ok(uri);
@@ -235,75 +1188,7 @@ fn resolve(a: &Api, p: &mut Profile, raw: &str) -> Result<String> {
         }
         Err(e) => return Err(e.into()),
     };
-    let title = clean(s(&meta, "title"));
-    if title.is_empty() {
-        return Err(Reject("Нет названия / Missing title").into());
-    }
-    let author = channel(s(&meta, "author_name"));
-    let mut queries = vec![title.clone()];
-    if !author.is_empty() {
-        queries.push(format!("{title} {author}"));
-        if let Some((_, part)) = SEARCH_DASH_RE.find(&title).map(|m| title.split_at(m.end())) {
-            queries.push(format!("{part} {author}"));
-        }
-    }
-    let first = SEARCH_DASH_RE.split(&title).next().unwrap_or(&title);
-    if first != title && !author.is_empty() {
-        queries.push(format!(
-            "{} {author}",
-            first.split('(').next().unwrap_or(first).trim()
-        ));
-    }
-    let title_words = norm(&title);
-    let channel_name = norm(&author);
-    let mut plausible = false;
-    let mut candidates: Vec<Value> = Vec::new();
-    let mut seen_uris = std::collections::HashSet::new();
-    for query in queries {
-        let result = a.call(
-            p,
-            true,
-            "GET",
-            &format!("search?type=track&limit=10&q={}", enc(&query)),
-            None,
-        )?;
-        let items = result["tracks"]["items"]
-            .as_array()
-            .context("Invalid Spotify search response")?;
-        for t in items {
-            if plausible_candidate(&title_words, &channel_name, t) {
-                plausible = true;
-                if candidates.len() < 5
-                    && let Some(summary) = candidate_summary(t)
-                    && seen_uris.insert(s(&summary, "uri").to_owned())
-                {
-                    candidates.push(summary);
-                }
-            }
-        }
-        match match_results(&title, &author, items) {
-            Ok(Some(uri)) => return Ok(uri),
-            Ok(None) => {}
-            Err(e) if e.is::<NeedsTrack>() => {
-                for t in items {
-                    if candidates.len() >= 5 {
-                        break;
-                    }
-                    if let Some(summary) = candidate_summary(t)
-                        && seen_uris.insert(s(&summary, "uri").to_owned())
-                    {
-                        candidates.push(summary);
-                    }
-                }
-                return Err(NeedsTrack(candidates).into());
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    if plausible {
-        return Err(NeedsTrack(candidates).into());
-    }
-    Err(Reject("Трек не найден / No matching track").into())
+    resolve_youtube_meta(a, p, s(&meta, "title"), s(&meta, "author_name"))
 }
 fn track_identity(title: &str, artist: &str) -> Option<(String, String)> {
     let t = norm(title);
@@ -320,6 +1205,34 @@ fn item_artists(item: &Value) -> String {
         .filter(|v| !v.is_empty())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+pub(crate) fn matches_spotify_uri(order: &Value, item: &Value) -> bool {
+    if !item.is_object() {
+        return false;
+    }
+    let order_uri = s(order, "uri");
+    if order_uri.is_empty() {
+        return false;
+    }
+    let item_uri = s(item, "uri");
+    let linked_uri = s(&item["linked_from"], "uri");
+    order_uri == item_uri || order_uri == linked_uri
+}
+
+pub(crate) fn matches_spotify_identity(order: &Value, item: &Value) -> bool {
+    if !item.is_object() {
+        return false;
+    }
+    let Some(order_id) = track_identity(s(order, "trackTitle"), s(order, "trackArtist")) else {
+        return false;
+    };
+    track_identity(s(item, "name"), &item_artists(item)).as_ref() == Some(&order_id)
+}
+
+#[cfg(test)]
+pub(crate) fn matches_spotify_item(order: &Value, item: &Value) -> bool {
+    matches_spotify_uri(order, item) || matches_spotify_identity(order, item)
 }
 
 fn is_duplicate_track(
@@ -821,6 +1734,54 @@ mod history_audit {
                 true,
                 true,
             ),
+            (
+                "Travis Scott - Burn This Shit Down [from Grand Theft Auto VI: The Album (Deluxe Edition)]",
+                "Atlantic Records",
+                "Burn This Shit Down",
+                "Travis Scott",
+                true,
+                true,
+            ),
+            (
+                "Travis Scott - Burn This Shit Down [from Grand Theft Auto VI: The Album (Deluxe Edition)]",
+                "Grand Theft Auto VI - Topic",
+                "Burn This Shit Down (from GTAVI: The Album)",
+                "Travis Scott",
+                true,
+                true,
+            ),
+            (
+                "Burn This Shit Down [from Grand Theft Auto VI: The Album (Deluxe Edition)]",
+                "TravisScottVEVO",
+                "Burn This Shit Down",
+                "Travis Scott",
+                true,
+                true,
+            ),
+            (
+                "Travis Scott - Burn This Shit Down (Slowed + Reverb)",
+                "SlowedChannel",
+                "Burn This Shit Down",
+                "Travis Scott",
+                false,
+                true,
+            ),
+            (
+                "Travis Scott - Unreleased Leak (The Preview)",
+                "LeakChannel",
+                "HIGHEST IN THE ROOM",
+                "Travis Scott",
+                false,
+                false,
+            ),
+            (
+                "Lord Verity - Master of Humanity (song)",
+                "Other uploader",
+                "Master of Humanity (Lord Verity)",
+                "Horror Skunx",
+                false,
+                true,
+            ),
         ] {
             let title = clean(video);
             let row = candidate(song, artist);
@@ -835,6 +1796,163 @@ mod history_audit {
                 "{video}"
             );
         }
+        assert_eq!(
+            clean("The Beatles - From Me to You"),
+            "The Beatles - From Me to You"
+        );
+        assert_eq!(
+            clean("Enemy - from the series Arcane League of Legends"),
+            "Enemy"
+        );
+        assert_eq!(channel("TravisScottVEVO"), "Travis Scott");
+        let gta_title = clean(
+            "Travis Scott - Burn This Shit Down [from Grand Theft Auto VI: The Album (Deluxe Edition)]",
+        );
+        assert_eq!(gta_title, "Travis Scott - Burn This Shit Down");
+        let gta_queries = search_queries(&gta_title, "Travis Scott");
+        assert_eq!(gta_queries[0], "Travis Scott - Burn This Shit Down");
+        assert!(!gta_queries.iter().any(|q| q == "Travis Scott Travis Scott"));
+        let rick_title =
+            clean("Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)");
+        let rick_queries = search_queries(&rick_title, "Rick Astley");
+        assert!(
+            rick_queries
+                .iter()
+                .any(|q| q == "Rick Astley - Never Gonna Give You Up")
+        );
+
+        let nier_exact = json!({
+            "name": "The Wretched Automatons",
+            "artists": [{"name": "Keiichi Okabe"}],
+            "album": {"name": "NieR Gestalt & Replicant Original Soundtrack"},
+            "uri": "spotify:track:6nxwpI2PRJSgDwSxOl0n8e",
+        });
+        let nier_title = clean(
+            "The Wretched Automatons (NieR Gestalt & Replicant Original Soundtrack)【Audio】",
+        );
+        assert_eq!(
+            nier_title,
+            "The Wretched Automatons (NieR Gestalt & Replicant Original Soundtrack)"
+        );
+        assert!(
+            match_results(
+                &nier_title,
+                "Square Enix Music",
+                std::slice::from_ref(&nier_exact)
+            )?
+            .is_some()
+        );
+        let nier_ost_title =
+            clean("The Wretched Automatons (NieR Gestalt & Replicant OST)【Audio】");
+        assert!(
+            match_results(
+                &nier_ost_title,
+                "Square Enix Music",
+                std::slice::from_ref(&nier_exact)
+            )?
+            .is_none()
+        );
+        assert!(plausible_candidate(
+            &norm(&nier_ost_title),
+            &norm(&channel("Square Enix Music")),
+            &nier_exact
+        ));
+        let nier_queries = search_queries(&nier_ost_title, "Square Enix Music");
+        assert!(
+            nier_queries
+                .iter()
+                .any(|q| q == "The Wretched Automatons NieR Gestalt Replicant")
+        );
+        assert!(nier_queries.iter().any(|q| q == "The Wretched Automatons"));
+
+        let feat_track = json!({
+            "name": "Instant Crush (feat. Julian Casablancas)",
+            "artists": [{"name": "Daft Punk"}, {"name": "Julian Casablancas"}],
+            "uri": "spotify:track:6nxwpI2PRJSgDwSxOl0n8e",
+        });
+        let feat_title = clean("Daft Punk - Instant Crush (Official Video) ft. Julian Casablancas");
+        assert!(
+            match_results(
+                &feat_title,
+                "DaftPunkVEVO",
+                std::slice::from_ref(&feat_track)
+            )?
+            .is_some()
+        );
+
+        let ru_title = clean("МЭЙБИ БЭЙБИ — Ахегао (Премьера клипа 2020)");
+        assert_eq!(ru_title, "МЭЙБИ БЭЙБИ — Ахегао");
+        assert!(
+            match_results(
+                &ru_title,
+                "МЭЙБИ БЭЙБИ Official",
+                &[candidate("Ахегао", "Мэйби Бэйби")]
+            )?
+            .is_some()
+        );
+
+        let yoasobi_title = clean("YOASOBI「アイドル」 Official Music Video");
+        assert!(
+            match_results(
+                &yoasobi_title,
+                "Ayase / YOASOBI",
+                &[candidate("アイドル", "YOASOBI")]
+            )?
+            .is_some()
+        );
+
+        let studio = json!({"name": "Never Gonna Give You Up", "artists": [{"name": "Rick Astley"}], "popularity": 80, "uri": "spotify:track:6nxwpI2PRJSgDwSxOl0n8e"});
+        let karaoke = json!({"name": "Never Gonna Give You Up (Karaoke)", "artists": [{"name": "Rick Astley"}], "popularity": 10, "uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC"});
+        assert!(
+            score_candidate(&rick_title, "Rick Astley", &studio).unwrap()
+                > score_candidate(&rick_title, "Rick Astley", &karaoke).unwrap()
+        );
+
+        let ado_show = candidate("Show", "Ado");
+        let ado_show_title = clean("【Ado】Show【Official MV】");
+        assert_eq!(ado_show_title, "【Ado】Show");
+        assert!(match_results(&ado_show_title, "Ado", std::slice::from_ref(&ado_show))?.is_some());
+        assert_eq!(search_queries(&ado_show_title, "Ado")[0], "Ado Show");
+
+        let bad_apple_reupload = json!({
+            "name": "Bad Apple -Ado - Cover",
+            "artists": [{"name": "nqwlh"}],
+            "album": {"name": "Bad Apple -Ado (Cover)"},
+            "uri": "spotify:track:6nxwpI2PRJSgDwSxOl0n8e",
+        });
+        let bad_apple_other = json!({
+            "name": "Bad Apple!!",
+            "artists": [{"name": "Alstroemeria Records"}],
+            "album": {"name": "Bad Apple!! (Cover)"},
+            "uri": "spotify:track:6nxwpI2PRJSgDwSxOl0n8e",
+        });
+        let ado_bad_apple = clean("【Ado】Bad Apple!! Cover");
+        assert!(
+            match_results(
+                &ado_bad_apple,
+                "Ado",
+                std::slice::from_ref(&bad_apple_reupload)
+            )?
+            .is_none()
+        );
+        assert!(plausible_candidate(
+            &norm(&ado_bad_apple),
+            &norm(&channel("Ado")),
+            &bad_apple_reupload
+        ));
+        assert!(
+            match_results(
+                &ado_bad_apple,
+                "Ado",
+                std::slice::from_ref(&bad_apple_other)
+            )?
+            .is_none()
+        );
+        assert!(!plausible_candidate(
+            &norm(&ado_bad_apple),
+            &norm(&channel("Ado")),
+            &bad_apple_other
+        ));
         Ok(())
     }
 
@@ -945,5 +2063,346 @@ mod history_audit {
             youtube("https://www.youtube.com/live/dQw4w9WgXcQ?feature=share").as_deref(),
             Some("dQw4w9WgXcQ")
         );
+    }
+
+    fn fixture_profile() -> Profile {
+        let mut p = Profile {
+            dir: Default::default(),
+            v: defaults(),
+        };
+        p.v["spotify"] = json!({"access_token": "test", "expires": now() + 3600});
+        p
+    }
+
+    fn run_spotify_search_fixture<F>(
+        expected_queries: usize,
+        mut respond: F,
+    ) -> Result<(Api, std::thread::JoinHandle<Result<Vec<String>>>)>
+    where
+        F: FnMut(&str) -> Value + Send + 'static,
+    {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        let api = Api::loopback_fixture(listener.local_addr()?.port());
+        let handle = std::thread::spawn(move || -> Result<Vec<String>> {
+            use std::io::{BufRead, BufReader, Write};
+            let mut seen = Vec::with_capacity(expected_queries);
+            for _ in 0..expected_queries {
+                let (mut stream, _) = listener.accept()?;
+                stream.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
+                let mut reader = BufReader::new(&stream);
+                let mut first = String::new();
+                reader.read_line(&mut first)?;
+                let mut parts = first.split_whitespace();
+                let method = parts.next().unwrap_or_default();
+                let path = parts.next().unwrap_or_default();
+                ensure!(method == "GET", "Expected GET, got {method}");
+                let parsed = Url::parse(&format!("http://localhost{path}"))?;
+                ensure!(
+                    parsed.path() == "/spotify/search",
+                    "Unexpected path: {}",
+                    parsed.path()
+                );
+                let query = parsed
+                    .query_pairs()
+                    .find(|(k, _)| k == "q")
+                    .map(|(_, v)| v.into_owned())
+                    .context("Missing q parameter")?;
+                loop {
+                    let mut header = String::new();
+                    ensure!(reader.read_line(&mut header)? > 0);
+                    if header == "\r\n" {
+                        break;
+                    }
+                }
+                let body = json!({ "tracks": { "items": respond(&query) } }).to_string();
+                seen.push(query);
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )?;
+            }
+            Ok(seen)
+        });
+        Ok((api, handle))
+    }
+
+    #[test]
+    fn matches_spotify_uri_and_identity_helpers() {
+        let uri = "spotify:track:6nxwpI2PRJSgDwSxOl0n8e";
+        let relinked = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
+        let order = json!({
+            "uri": uri,
+            "trackTitle": "Ахегао",
+            "trackArtist": "Мэйби Бэйби",
+        });
+        let direct = json!({
+            "uri": uri,
+            "name": "Other Title",
+            "artists": [{"name": "Other Artist"}],
+        });
+        let via_linked = json!({
+            "uri": relinked,
+            "linked_from": {"uri": uri},
+            "name": "Other Title",
+            "artists": [{"name": "Other Artist"}],
+        });
+        let by_identity = json!({
+            "uri": relinked,
+            "name": "АХЕГАО",
+            "artists": [{"name": "МЭЙБИ БЭЙБИ"}],
+        });
+        assert!(matches_spotify_uri(&order, &direct));
+        assert!(matches_spotify_uri(&order, &via_linked));
+        assert!(!matches_spotify_uri(&order, &by_identity));
+        assert!(!matches_spotify_uri(&order, &json!(null)));
+        assert!(!matches_spotify_uri(&json!({"uri": ""}), &direct));
+
+        assert!(!matches_spotify_identity(&order, &direct));
+        assert!(matches_spotify_identity(&order, &by_identity));
+        assert!(!matches_spotify_identity(&order, &json!("not-object")));
+        assert!(!matches_spotify_identity(&json!({}), &json!({})));
+
+        assert!(matches_spotify_item(&order, &direct));
+        assert!(matches_spotify_item(&order, &via_linked));
+        assert!(matches_spotify_item(&order, &by_identity));
+    }
+
+    #[test]
+    fn multi_query_continues_past_ambiguity_and_ranks_later_match() -> Result<()> {
+        let raw_title = "Artist Alpha - Midnight Signal";
+        let raw_author = "Uploader";
+        let expected_queries = search_queries(&clean(raw_title), &channel(raw_author));
+        assert!(expected_queries.len() >= 2);
+        let q1 = expected_queries[0].clone();
+        let q2 = expected_queries[1].clone();
+
+        let weak_live = json!({
+            "uri": "spotify:track:1111111111111111111111",
+            "name": "Midnight Signal",
+            "artists": [{"name": "Artist Alpha"}],
+            "album": {"name": "Midnight Signal (Live)"},
+            "popularity": 15,
+            "duration_ms": 210_000,
+        });
+        let weak_acoustic = json!({
+            "uri": "spotify:track:2222222222222222222222",
+            "name": "Midnight Signal",
+            "artists": [{"name": "Artist Alpha"}],
+            "album": {"name": "Midnight Signal (Acoustic)"},
+            "popularity": 20,
+            "duration_ms": 205_000,
+        });
+        let studio_best = json!({
+            "uri": "spotify:track:3333333333333333333333",
+            "name": "Midnight Signal",
+            "artists": [{"name": "Artist Alpha"}],
+            "album": {"name": "Midnight Signal"},
+            "popularity": 92,
+            "duration_ms": 215_000,
+        });
+
+        let (api, server) = run_spotify_search_fixture(expected_queries.len(), move |query| {
+            if query == q1 {
+                json!([weak_live.clone(), weak_acoustic.clone()])
+            } else if query == q2 {
+                json!([studio_best.clone()])
+            } else {
+                json!([])
+            }
+        })?;
+        let mut profile = fixture_profile();
+        let err = resolve_youtube_meta(&api, &mut profile, raw_title, raw_author).unwrap_err();
+        let seen = server.join().unwrap()?;
+        assert_eq!(seen.len(), expected_queries.len());
+        let needs = err
+            .downcast_ref::<NeedsTrack>()
+            .context("Expected NeedsTrack when distinct matching recordings remain")?;
+        let uris: Vec<&str> = needs.0.iter().map(|c| s(c, "uri")).collect();
+        assert_eq!(uris.len(), 3);
+        assert_eq!(uris[0], "spotify:track:3333333333333333333333");
+        assert!(uris.contains(&"spotify:track:1111111111111111111111"));
+        assert!(uris.contains(&"spotify:track:2222222222222222222222"));
+        Ok(())
+    }
+
+    #[test]
+    fn nier_japanese_alias_and_multi_edition_disambiguation() -> Result<()> {
+        let ost_2010 = json!({
+            "uri": "spotify:track:1111111111111111111111",
+            "name": "The Wretched Automatons",
+            "artists": [{"name": "Keiichi Okabe"}],
+            "album": {"name": "NieR Gestalt & Replicant Original Soundtrack"},
+            "popularity": 50,
+            "duration_ms": 277_000,
+        });
+        let remaster_122 = json!({
+            "uri": "spotify:track:2222222222222222222222",
+            "name": "The Wretched Automatons",
+            "artists": [{"name": "Keiichi Okabe"}],
+            "album": {"name": "NieR Replicant ver.1.22474487139... Original Soundtrack"},
+            "popularity": 55,
+            "duration_ms": 331_000,
+        });
+        let jp_2010 = json!({
+            "uri": "spotify:track:4444444444444444444444",
+            "name": "愚カシイ機械",
+            "artists": [{"name": "Keiichi Okabe"}],
+            "album": {"name": "NieR Gestalt & Replicant Original Soundtrack"},
+            "popularity": 45,
+            "duration_ms": 277_000,
+        });
+
+        // Generic Japanese title: alias query reaches Spotify and both OST editions are offered.
+        let generic_title = "愚カシイ機械 (NieR OST)";
+        let generic_author = "Square Enix Music";
+        let generic_queries = search_queries(&clean(generic_title), &channel(generic_author));
+        assert!(
+            generic_queries
+                .iter()
+                .any(|q| q.contains("The Wretched Automatons"))
+        );
+        let ost_clone = ost_2010.clone();
+        let remaster_clone = remaster_122.clone();
+        let (api, server) = run_spotify_search_fixture(generic_queries.len(), move |query| {
+            if query.contains("The Wretched Automatons") {
+                json!([ost_clone.clone(), remaster_clone.clone()])
+            } else {
+                json!([])
+            }
+        })?;
+        let mut profile = fixture_profile();
+        let err =
+            resolve_youtube_meta(&api, &mut profile, generic_title, generic_author).unwrap_err();
+        let seen = server.join().unwrap()?;
+        assert!(seen.iter().any(|q| q.contains("The Wretched Automatons")));
+        let needs = err
+            .downcast_ref::<NeedsTrack>()
+            .context("Expected NeedsTrack for generic NieR OST title with two editions")?;
+        let uris: Vec<&str> = needs.0.iter().map(|c| s(c, "uri")).collect();
+        assert_eq!(uris.len(), 2);
+        assert!(uris.contains(&"spotify:track:1111111111111111111111"));
+        assert!(uris.contains(&"spotify:track:2222222222222222222222"));
+
+        // Artist-credited Japanese title across queries (JP query returns 2010 OST, EN alias
+        // query returns ver.1.22 remaster): must NOT auto-pick one edition.
+        let credited_title = "Keiichi Okabe - 愚カシイ機械";
+        let credited_author = "Keiichi Okabe - Topic";
+        let credited_queries = search_queries(&clean(credited_title), &channel(credited_author));
+        let jp_clone = jp_2010.clone();
+        let remaster_clone = remaster_122.clone();
+        let (api, server) = run_spotify_search_fixture(credited_queries.len(), move |query| {
+            if query.contains("愚カシイ機械") {
+                json!([jp_clone.clone()])
+            } else if query.contains("The Wretched Automatons") {
+                json!([remaster_clone.clone()])
+            } else {
+                json!([])
+            }
+        })?;
+        let mut profile = fixture_profile();
+        let err =
+            resolve_youtube_meta(&api, &mut profile, credited_title, credited_author).unwrap_err();
+        let _ = server.join().unwrap()?;
+        let needs = err.downcast_ref::<NeedsTrack>().context(
+            "Expected NeedsTrack when distinct soundtrack editions match across queries",
+        )?;
+        let uris: Vec<&str> = needs.0.iter().map(|c| s(c, "uri")).collect();
+        assert_eq!(uris.len(), 2);
+        assert!(uris.contains(&"spotify:track:4444444444444444444444"));
+        assert!(uris.contains(&"spotify:track:2222222222222222222222"));
+
+        // Exact-edition Japanese title disambiguates the 2010 OST edition via alias.
+        let exact_title = "愚カシイ機械 (NieR Gestalt & Replicant Original Soundtrack)【Audio】";
+        let exact_author = "Square Enix Music";
+        let exact_queries = search_queries(&clean(exact_title), &channel(exact_author));
+        let ost_clone = ost_2010.clone();
+        let remaster_clone = remaster_122.clone();
+        let (api, server) = run_spotify_search_fixture(exact_queries.len(), move |query| {
+            if query.contains("The Wretched Automatons") {
+                json!([ost_clone.clone(), remaster_clone.clone()])
+            } else {
+                json!([])
+            }
+        })?;
+        let mut profile = fixture_profile();
+        let matched_uri = resolve_youtube_meta(&api, &mut profile, exact_title, exact_author)?;
+        let seen = server.join().unwrap()?;
+        assert!(seen.iter().any(|q| q.contains("The Wretched Automatons")));
+        assert_eq!(matched_uri, "spotify:track:1111111111111111111111");
+
+        // Bidirectional alias: English YouTube title <-> Japanese Spotify track title.
+        let en_exact = clean(
+            "The Wretched Automatons (NieR Gestalt & Replicant Original Soundtrack)【Audio】",
+        );
+        assert!(
+            search_queries(&en_exact, "Square Enix Music")
+                .iter()
+                .any(|q| q.contains("愚カシイ機械"))
+        );
+        assert_eq!(
+            match_results(
+                &en_exact,
+                "Square Enix Music",
+                std::slice::from_ref(&jp_2010)
+            )?
+            .as_deref(),
+            Some("spotify:track:4444444444444444444444")
+        );
+        assert!(score_candidate("The Wretched Automatons", "Uploader", &jp_2010).is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn ado_bad_apple_cover_fixture_offers_reupload_only() -> Result<()> {
+        let raw_title = "【Ado】Bad Apple!! Cover";
+        let raw_author = "Ado";
+        let expected_queries = search_queries(&clean(raw_title), &channel(raw_author));
+        let reupload = json!({
+            "uri": "spotify:track:6nxwpI2PRJSgDwSxOl0n8e",
+            "name": "Bad Apple -Ado - Cover",
+            "artists": [{"name": "nqwlh"}],
+            "album": {"name": "Bad Apple -Ado (Cover)"},
+            "popularity": 42,
+            "duration_ms": 218_000,
+        });
+        let original_nomico = json!({
+            "uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC",
+            "name": "Bad Apple!!",
+            "artists": [{"name": "nomico"}, {"name": "Alstroemeria Records"}],
+            "album": {"name": "Lovelight"},
+            "popularity": 80,
+            "duration_ms": 319_000,
+        });
+        let original_alstroemeria = json!({
+            "uri": "spotify:track:3qWjq3rURGmsWEfIpAo6IP",
+            "name": "Bad Apple!!",
+            "artists": [{"name": "Alstroemeria Records"}],
+            "album": {"name": "Bad Apple!! (Cover)"},
+            "popularity": 75,
+            "duration_ms": 319_000,
+        });
+
+        let (api, server) = run_spotify_search_fixture(expected_queries.len(), move |query| {
+            if query.contains("Ado") && query.contains("Cover") {
+                json!([reupload.clone(), original_nomico.clone()])
+            } else {
+                json!([
+                    original_nomico.clone(),
+                    original_alstroemeria.clone(),
+                    reupload.clone()
+                ])
+            }
+        })?;
+        let mut profile = fixture_profile();
+        let err = resolve_youtube_meta(&api, &mut profile, raw_title, raw_author).unwrap_err();
+        let seen = server.join().unwrap()?;
+        assert_eq!(seen.len(), expected_queries.len());
+        let needs = err
+            .downcast_ref::<NeedsTrack>()
+            .context("Expected NeedsTrack for 【Ado】Bad Apple!! Cover")?;
+        let uris: Vec<&str> = needs.0.iter().map(|c| s(c, "uri")).collect();
+        assert_eq!(uris, vec!["spotify:track:6nxwpI2PRJSgDwSxOl0n8e"]);
+        Ok(())
     }
 }

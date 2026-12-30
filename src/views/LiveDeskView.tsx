@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { MonitorSpeaker, Play, RotateCcw, SkipForward, Square, Users } from 'lucide-react';
+import { Check, MonitorSpeaker, Play, RotateCcw, SkipForward, Square, Users } from 'lucide-react';
 import { ReviewStrip } from '../components/ReviewStrip';
 import { PlaybackProgress } from '../components/PlaybackProgress';
 import {
@@ -105,6 +105,12 @@ export const LiveDeskView: React.FC = () => {
     () => queueMetrics.rows.filter((r) => selectedSet.has(r.order.id)).map((r) => r.order.id),
     [queueMetrics.rows, selectedSet]
   );
+  const visibleHistoryIds = useMemo(
+    () => (history ? queueMetrics.rows.map((r) => r.order.id) : []),
+    [history, queueMetrics.rows]
+  );
+  const allHistorySelected =
+    visibleHistoryIds.length > 0 && validSelectedIds.length === visibleHistoryIds.length;
 
   const handleToggleReception = async () => {
     try {
@@ -142,6 +148,18 @@ export const LiveDeskView: React.FC = () => {
     } catch (err) {
       pushToast(String(err), 'danger');
     }
+  };
+
+  const handleMarkPlayed = async (orderId: string) => {
+    try {
+      await tauriApi.markPlayed(orderId);
+    } catch (err) {
+      pushToast(String(err), 'danger');
+    }
+  };
+
+  const handleToggleSelectAll = () => {
+    setSelectedIds(allHistorySelected ? [] : visibleHistoryIds);
   };
 
   const toggleRowSelect = (id: string) => {
@@ -467,6 +485,16 @@ export const LiveDeskView: React.FC = () => {
               </select>
             )}
 
+            {history && visibleHistoryIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleToggleSelectAll}
+                className="tb-btn h-7 px-2.5 text-[11.5px]"
+              >
+                {allHistorySelected ? t.live.clearSelection : t.live.selectAll}
+              </button>
+            )}
+
             {validSelectedIds.length > 0 && (
               <button
                 type="button"
@@ -514,7 +542,7 @@ export const LiveDeskView: React.FC = () => {
                     'tb-queue-row grid items-center gap-3 border-b border-[var(--border-subtle)] px-4 py-2 last:border-b-0',
                     history
                       ? 'grid-cols-[20px_38px_minmax(0,1fr)_auto_108px_60px_48px]'
-                      : 'grid-cols-[24px_38px_minmax(0,1fr)_auto_108px_64px_48px]',
+                      : 'grid-cols-[24px_38px_minmax(0,1fr)_auto_108px_64px_48px_28px]',
                     'transition-colors duration-150 ease-ui-out',
                     order.played ? 'opacity-55' : '',
                     reviewable ? 'cursor-pointer' : '',
@@ -575,6 +603,24 @@ export const LiveDeskView: React.FC = () => {
                   <span className="tb-mono text-right text-[11.5px] text-ink-muted">
                     {order.trackDurationMs ? formatMs(order.trackDurationMs) : '—'}
                   </span>
+                  {!history && (
+                    <div className="flex justify-end">
+                      {order.status === 'done' && !order.played && (
+                        <button
+                          type="button"
+                          title={t.live.markPlayed}
+                          aria-label={`${t.live.markPlayed}: ${titleText}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleMarkPlayed(order.id);
+                          }}
+                          className="tb-btn h-6 w-6 p-0 text-ink-muted hover:text-ink"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })

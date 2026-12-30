@@ -62,8 +62,11 @@ export interface Translations {
     timeEstimate: string;
     searchPlaceholder: string;
     filterAll: string;
+    selectAll: string;
+    clearSelection: string;
     hideSelected: string;
     clearPlayed: string;
+    markPlayed: string;
     emptyQueue: string;
     emptyFilter: string;
     manualLinkToggle: string;
@@ -322,8 +325,11 @@ export const DICTIONARY: Record<Language, Translations> = {
       timeEstimate: 'Примерное время до конца заказов, включая остаток текущего заказа',
       searchPlaceholder: 'Поиск: зритель, трек, артист',
       filterAll: 'Все статусы',
+      selectAll: 'Выбрать все',
+      clearSelection: 'Снять выбор',
       hideSelected: 'Скрыть выбранные',
       clearPlayed: 'Очистить сыгранные',
+      markPlayed: 'Отметить сыгранным',
       emptyQueue: 'В очереди пока нет треков.',
       emptyFilter: 'По текущему фильтру заказов не найдено.',
       manualLinkToggle: 'Ссылка вручную',
@@ -612,8 +618,11 @@ export const DICTIONARY: Record<Language, Translations> = {
       timeEstimate: 'Estimated request time left, including the current request',
       searchPlaceholder: 'Search viewer, track, or artist',
       filterAll: 'All statuses',
+      selectAll: 'Select all',
+      clearSelection: 'Clear selection',
       hideSelected: 'Hide selected',
       clearPlayed: 'Clear played',
+      markPlayed: 'Mark as played',
       emptyQueue: 'No tracks waiting.',
       emptyFilter: 'No requests match the current filter.',
       manualLinkToggle: 'Manual link',
