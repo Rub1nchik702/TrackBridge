@@ -70,9 +70,9 @@ pub struct UpdateStatusPayload {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct StateChangedPayload {
+pub struct StateChangedPayload<'a> {
     #[serde(flatten)]
-    pub view: View,
+    pub view: &'a View,
     pub pending_count: usize,
     pub connecting: bool,
 }
@@ -147,9 +147,9 @@ impl BridgeState {
         if lang.is_empty() { "ru" } else { lang }
     }
 
-    fn state_payload(&self) -> StateChangedPayload {
+    fn state_payload(&self) -> StateChangedPayload<'_> {
         StateChangedPayload {
-            view: self.view.clone(),
+            view: &self.view,
             pending_count: self.pending_count,
             connecting: self.login_cancel.is_some(),
         }

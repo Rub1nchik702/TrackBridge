@@ -9,7 +9,7 @@ Modeled after Merno's tools/smoke.py discipline:
 
 Usage:
   python tools/smoke.py
-  python tools/smoke.py --release-dir dist-release --expected-version 1.17.0
+  python tools/smoke.py --release-dir dist-release --expected-version 1.17.1
 """
 import argparse
 import base64

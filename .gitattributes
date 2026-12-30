@@ -1,4 +1,7 @@
 # Show the language of the current desktop application.
-/src/*.cs -linguist-detectable
 /build.ps1 -linguist-detectable
-/rust/tests/*.ps1 -linguist-detectable
+
+# These files use CRLF in the Git index. Keep other whitespace checks active.
+/.gitattributes whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/*.md whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+/*.txt whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

@@ -623,14 +623,12 @@ fn album_edition_key(raw_album: &str) -> String {
     }
 }
 
-#[derive(Clone, Debug)]
 struct MatchedCandidate {
     uri: String,
     group_name: String,
     artists: Vec<String>,
     album_edition: String,
     duration_ms: i64,
-    item: Value,
 }
 
 impl MatchedCandidate {
@@ -655,10 +653,11 @@ fn has_distinct_recordings(matches: &[MatchedCandidate]) -> bool {
 
 fn track_name_variants(raw_name: &str) -> Vec<String> {
     let mut variants = Vec::new();
+    let cleaned = clean(raw_name);
     for candidate in [
         norm(raw_name),
-        norm(&clean(raw_name)),
-        norm(&strip_feat_brackets(&clean(raw_name))),
+        norm(&cleaned),
+        norm(&strip_feat_brackets(&cleaned)),
     ] {
         if !candidate.is_empty() && !variants.contains(&candidate) {
             variants.push(candidate);
@@ -755,7 +754,6 @@ fn collect_matched_candidates(title: &str, author: &str, items: &[Value]) -> Vec
             artists,
             album_edition: album_edition_key(raw_album),
             duration_ms: n(t, "duration_ms"),
-            item: t.clone(),
         });
     }
     matches
@@ -1122,27 +1120,18 @@ fn track_cover(t: &Value) -> Option<&str> {
                 .filter(|url| !url.is_empty())
         })
 }
-fn candidate_summary(t: &Value) -> Option<Value> {
+fn candidate_summary(t: &Value, uri: &str) -> Option<Value> {
     if unavailable(t) {
         return None;
     }
-    let uri = spotify(s(t, "uri"))?;
     let name = s(t, "name");
     if name.is_empty() {
         return None;
     }
-    let artist = t["artists"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|v| s(v, "name"))
-        .filter(|v| !v.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ");
     Some(json!({
         "uri": uri,
         "name": name,
-        "artist": artist,
+        "artist": item_artists(t),
         "duration_ms": n(t, "duration_ms"),
         "cover": track_cover(t),
         "album": s(&t["album"], "name"),
@@ -1163,21 +1152,7 @@ fn resolve_youtube_meta(
     let queries = search_queries(&title, &author);
     let mut scored: std::collections::HashMap<String, (i32, i64, Value)> =
         std::collections::HashMap::new();
-    let mut matched: Vec<MatchedCandidate> = Vec::new();
-    let upsert_candidate =
-        |map: &mut std::collections::HashMap<String, (i32, i64, Value)>, t: &Value, score: i32| {
-            if let Some(summary) = candidate_summary(t) {
-                let uri = s(&summary, "uri").to_owned();
-                let pop = n(t, "popularity");
-                map.entry(uri)
-                    .and_modify(|existing| {
-                        if (score, pop) > (existing.0, existing.1) {
-                            *existing = (score, pop, summary.clone());
-                        }
-                    })
-                    .or_insert((score, pop, summary));
-            }
-        };
+    let mut matched = Vec::new();
     for query in queries {
         let result = a.call(
             p,
@@ -1189,15 +1164,27 @@ fn resolve_youtube_meta(
         let items = result["tracks"]["items"]
             .as_array()
             .context("Invalid Spotify search response")?;
-        for t in items {
-            if let Some(score) = score_candidate(&title, raw_author, t) {
-                upsert_candidate(&mut scored, t, score);
-            }
-        }
         let query_matches = collect_matched_candidates(&title, raw_author, items);
-        for m in &query_matches {
-            let score = score_candidate(&title, raw_author, &m.item).unwrap_or(1);
-            upsert_candidate(&mut scored, &m.item, score);
+        for track in items {
+            let Some(uri) = spotify(s(track, "uri")) else {
+                continue;
+            };
+            // Exact matches must still appear in the picker if editions conflict.
+            let Some(score) = score_candidate(&title, raw_author, track)
+                .or_else(|| query_matches.iter().any(|m| m.uri == uri).then_some(1))
+            else {
+                continue;
+            };
+            let popularity = n(track, "popularity");
+            if scored
+                .get(&uri)
+                .is_some_and(|(best, pop, _)| (*best, *pop) >= (score, popularity))
+            {
+                continue;
+            }
+            if let Some(summary) = candidate_summary(track, &uri) {
+                scored.insert(uri, (score, popularity, summary));
+            }
         }
         matched.extend(query_matches);
     }
@@ -1207,17 +1194,13 @@ fn resolve_youtube_meta(
         return Ok(first.uri.clone());
     }
     if !scored.is_empty() {
-        let mut rows: Vec<_> = scored.values().collect();
+        let mut rows: Vec<_> = scored.into_values().collect();
         rows.sort_by(|a, b| {
             b.0.cmp(&a.0)
                 .then_with(|| b.1.cmp(&a.1))
                 .then_with(|| s(&a.2, "uri").cmp(s(&b.2, "uri")))
         });
-        let top = rows
-            .into_iter()
-            .take(5)
-            .map(|(_, _, v)| v.clone())
-            .collect();
+        let top = rows.into_iter().take(5).map(|(_, _, v)| v).collect();
         return Err(NeedsTrack(top).into());
     }
     Err(Reject("Трек не найден / No matching track").into())
@@ -1261,17 +1244,12 @@ fn item_artists(item: &Value) -> String {
         .join(", ")
 }
 
+fn item_has_uri(item: &Value, uri: &str) -> bool {
+    !uri.is_empty() && (uri == s(item, "uri") || uri == s(&item["linked_from"], "uri"))
+}
+
 pub(crate) fn matches_spotify_uri(order: &Value, item: &Value) -> bool {
-    if !item.is_object() {
-        return false;
-    }
-    let order_uri = s(order, "uri");
-    if order_uri.is_empty() {
-        return false;
-    }
-    let item_uri = s(item, "uri");
-    let linked_uri = s(&item["linked_from"], "uri");
-    order_uri == item_uri || order_uri == linked_uri
+    item_has_uri(item, s(order, "uri"))
 }
 
 pub(crate) fn matches_spotify_identity(order: &Value, item: &Value) -> bool {
@@ -1298,8 +1276,7 @@ fn is_duplicate_track(
     identity: Option<&(String, String)>,
 ) -> bool {
     if let Some(item) = current_item {
-        let playing_uri = s(item, "uri");
-        if !playing_uri.is_empty() && uris.contains(&playing_uri) {
+        if uris.iter().any(|uri| item_has_uri(item, uri)) {
             return true;
         }
         if let Some(id) = identity
@@ -1343,9 +1320,7 @@ fn policy(p: &Value, t: &Value, uri: &str) -> Result<()> {
         .filter(|x| !x.is_empty())
     {
         if entry.to_lowercase() == s(t, "name").to_lowercase()
-            || spotify(entry).is_some_and(|v| {
-                [uri, s(t, "uri"), s(&t["linked_from"], "uri")].contains(&v.as_str())
-            })
+            || spotify(entry).is_some_and(|v| v == uri || item_has_uri(t, &v))
         {
             return Err(Reject("Трек запрещён / Blocked track").into());
         }
@@ -2052,6 +2027,15 @@ mod history_audit {
             ]
         });
         let playing = json!({"uri": uri, "name": "СЛАДКО", "artists": [{"name": "SEREBRO"}]});
+        let relinked = json!({"uri":uri,"linked_from":{"uri":alt_uri}});
+        assert!(is_duplicate_track(
+            &prefs,
+            Some(&relinked),
+            "chan",
+            "new",
+            &[alt_uri],
+            None
+        ));
         let identity = track_identity("Сладко", "Serebro");
         assert!(!is_duplicate_track(
             &prefs,

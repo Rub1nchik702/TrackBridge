@@ -12,7 +12,7 @@
 
 Twitch Channel Points song requests → your Spotify queue. Viewers submit a link; TrackBridge adds a matching Spotify track without interrupting the current song.
 
-**[Download Installer (1.17.1)](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-setup.exe)** · **[Download Portable ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-win.zip)** · **[Setup with screenshots](docs/GUIDE.md#setup)** · [Report a problem](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
+**[Stable Windows release](https://github.com/Rub1nchik702/TrackBridge/releases/latest)** · [Windows builds from main](https://github.com/Rub1nchik702/TrackBridge/actions/workflows/build-windows.yml?query=branch%3Amain) · **[Setup with screenshots](docs/GUIDE.md#setup)** · [Report a problem](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
 
 ![TrackBridge 1.17.1 Live Desk with Spotify choices for a YouTube request](assets/overview-1.17.1-en.png)
 
@@ -23,6 +23,9 @@ TrackBridge compares titles, artists, albums and versions across several Spotify
 **Choose once per video.** After Spotify accepts the track, TrackBridge saves the choice locally for your Twitch channel. The next request for that video uses the same track, even from a different viewer or a YouTube Music or short link. Moderation and duplicate protection still apply. If the track becomes unavailable, TrackBridge searches again.
 
 ## What's new in 1.17.1
+
+- **Saved choices.** When a viewer requests the same video again, TrackBridge uses your previous pick.
+- **Request history.** Mark a track as played manually or select all visible rows. Removing a song from the Spotify queue alone no longer marks it as played.
 
 - **Windows system HTTP proxy support:** Re-reads Windows proxy settings and bypass rules for Spotify, Twitch API, Twitch EventSub, and update checks.
 - **Detailed API diagnostics in Event Log:** Logs the failed API request and the service's error message, including Spotify queue failures.
@@ -69,7 +72,7 @@ See the [full guide & screenshots](docs/GUIDE.md#screenshots) for step-by-step s
 
 ## Get started
 
-1. **Install.** Download the [Windows installer](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-setup.exe), run it, and open TrackBridge from the Start menu. To run without installing, [download the ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-win.zip), extract the whole archive to a writable folder, and open `TrackBridge.exe` there.
+1. **Install.** Choose the `-setup.exe` file from the [stable release](https://github.com/Rub1nchik702/TrackBridge/releases/latest), run it and open TrackBridge from the Start menu. For portable use, extract the entire `-win.zip` archive into a writable folder and open `TrackBridge.exe`.
 2. **Connect.** In **Setup wizard**, enter your Twitch Client ID and connect your channel. Enter your Spotify Client ID, copy the Redirect URI from the wizard into your app settings in Spotify Developer Dashboard, and connect Spotify. Select a Channel Points reward with text input, play a track in Spotify on your PC, and check the player.
 3. **Try a request.** On **Live**, choose **Start** and wait for **On Air**. Redeem the selected reward with a Spotify link and confirm that the track appears in the queue.
 

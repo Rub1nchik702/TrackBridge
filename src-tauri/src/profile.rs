@@ -127,7 +127,42 @@ pub fn token() -> Value {
     json!({"access_token":"","refresh_token":"","expires":0})
 }
 pub fn defaults() -> Value {
-    json!({"language":if unsafe{GetUserDefaultUILanguage()} & 0x3ff == 0x19 {"ru"}else{"en"},"orders":[],"recentReceipts":[],"autoHidePlayed":false,"requestSoundEnabled":true,"requestSoundVolume":20,"requestSoundName":"","chatAllowed":false,"chatReadAllowed":false,"notifyQueued":false,"skipAutomatic":true,"skipManualVotes":5,"votingEnabled":true,"blockExplicit":false,"blockDuplicates":true,"viewerTrackLimit":3,"viewerWindowMinutes":30,"quotaArchive":[],"trackChoiceMinutes":15,"maxTrackMinutes":10,"queueLimitMinutes":0,"blockedTracks":"","blockedArtists":"","twitchId":"","spotifyId":"","broadcaster":"","reward":"","twitch":token(),"spotify":token()})
+    let language = if unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x19 {
+        "ru"
+    } else {
+        "en"
+    };
+    json!({
+        "language": language,
+        "orders": [],
+        "recentReceipts": [],
+        "autoHidePlayed": false,
+        "requestSoundEnabled": true,
+        "requestSoundVolume": 20,
+        "requestSoundName": "",
+        "chatAllowed": false,
+        "chatReadAllowed": false,
+        "notifyQueued": false,
+        "skipAutomatic": true,
+        "skipManualVotes": 5,
+        "votingEnabled": true,
+        "blockExplicit": false,
+        "blockDuplicates": true,
+        "viewerTrackLimit": 3,
+        "viewerWindowMinutes": 30,
+        "quotaArchive": [],
+        "trackChoiceMinutes": 15,
+        "maxTrackMinutes": 10,
+        "queueLimitMinutes": 0,
+        "blockedTracks": "",
+        "blockedArtists": "",
+        "twitchId": "",
+        "spotifyId": "",
+        "broadcaster": "",
+        "reward": "",
+        "twitch": token(),
+        "spotify": token()
+    })
 }
 pub fn needs_review(o: &Value) -> bool {
     matches!(s(o, "status"), "manual" | "uncertain" | "needs_track")
@@ -244,23 +279,33 @@ impl Profile {
         if path.try_exists()? {
             let old: Value = serde_json::from_slice(&dpapi(&fs::read(&path)?, false)?)
                 .context("settings.bin")?;
-            for (k, val) in old.as_object().context("settings.bin: expected object")? {
-                v[k] = val.clone();
-            }
+            let Value::Object(settings) = old else {
+                anyhow::bail!("settings.bin: expected object")
+            };
+            v.as_object_mut()
+                .context("Invalid defaults")?
+                .extend(settings);
         }
         if v["recentReceipts"].is_null() {
             v["recentReceipts"] = json!([])
         }
-        ensure!(
-            v["orders"].is_array() && v["recentReceipts"].is_array(),
-            "Invalid order history"
-        );
-        let mut receipts = v["recentReceipts"].as_array().unwrap().clone();
+        let Value::Array(mut receipts) = v["recentReceipts"].take() else {
+            anyhow::bail!("Invalid order history")
+        };
+        let mut seen: std::collections::HashSet<_> = receipts
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
         let opened_at = now();
-        for o in v["orders"].as_array_mut().unwrap() {
-            let r = json!(format!("{}:{}", s(o, "broadcaster"), s(o, "id")));
-            if !receipts.contains(&r) {
-                receipts.push(r)
+        for o in v["orders"]
+            .as_array_mut()
+            .context("Invalid order history")?
+        {
+            ensure!(o.is_object(), "Invalid order history");
+            let receipt = format!("{}:{}", s(o, "broadcaster"), s(o, "id"));
+            if seen.insert(receipt.clone()) {
+                receipts.push(Value::String(receipt))
             }
             if o["status"] == "needs_track" && n(o, "choiceSince") <= 0 {
                 o["choiceSince"] = json!(opened_at);
@@ -270,7 +315,7 @@ impl Profile {
                 o["note"] = json!("Проверьте очередь Spotify / Check Spotify queue")
             }
         }
-        v["recentReceipts"] = json!(receipts);
+        v["recentReceipts"] = Value::Array(receipts);
         let mut p = Self { dir, v };
         if !p.v["youtubeChoices"].is_object() {
             // Import successful manual picks once, before older history is trimmed.
@@ -394,7 +439,8 @@ impl Profile {
         let orders = self.orders();
         if self.v["recentReceipts"]
             .as_array()
-            .is_some_and(|receipts| receipts.contains(&receipt))
+            .context("Invalid receipts")?
+            .contains(&receipt)
             || orders
                 .iter()
                 .any(|o| s(o, "id") == id && s(o, "broadcaster") == channel)
@@ -417,10 +463,10 @@ impl Profile {
         if let Some(redeemed_at) = event["redeemed_at"].as_str() {
             order["redeemedAt"] = json!(redeemed_at);
         }
-        self.v["orders"].as_array_mut().unwrap().push(order);
+        self.orders_mut()?.push(order);
         self.v["recentReceipts"]
             .as_array_mut()
-            .unwrap()
+            .context("Invalid receipts")?
             .push(receipt);
         self.save()?;
         Ok(true)
@@ -433,7 +479,7 @@ impl Profile {
             return Ok(false);
         }
         let mut changed = false;
-        for order in self.v["orders"].as_array_mut().unwrap() {
+        for order in self.orders_mut()? {
             if !track_choice_deadline(order, minutes).is_some_and(|deadline| at >= deadline) {
                 continue;
             }
@@ -463,6 +509,12 @@ impl Profile {
     }
     pub fn orders(&self) -> &[Value] {
         self.v["orders"].as_array().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn orders_mut(&mut self) -> Result<&mut Vec<Value>> {
+        self.v["orders"]
+            .as_array_mut()
+            .context("Invalid order history")
     }
 
     pub fn order_index(&self, broadcaster: &str, id: &str) -> Option<usize> {

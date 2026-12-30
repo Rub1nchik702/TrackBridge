@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.17.1
 
 - Remember successful manual YouTube matches per Twitch channel and reuse them after restarts, subject to availability, moderation and duplicate checks.
 - Rank Spotify results across multiple queries, distinguish recordings and support alternate titles for the NieR soundtrack.
 - Match playback by Spotify URI first, allow manual completion of requests, and select all visible history rows.
+- Preserve votes and request status when seeking within a track. Check the original Spotify URI when detecting duplicates.
+- Reduce copying of search results and profile data during playback.
+- Keep chat positions aligned with the visible queue and enforce the queue limit when saved history reaches 500 completed requests.
+- Stop accepting requests if a background player poll cannot save the profile.
 - Link to the GNU GPL 3.0 license from Settings.
-
-## 1.17.1
-
 - Show the failed API request and the service's response in the event log, including Spotify queue errors.
 - Use the Windows system HTTP proxy and bypass list for API requests and Twitch EventSub.
 - License TrackBridge under the GNU General Public License, version 3 only (GPL-3.0-only), and include updated third-party notices.

@@ -277,27 +277,22 @@ impl Engine {
                 ..View::default()
             };
         }
-        let mut prefs = self.p.v.clone();
-        let raw_orders = prefs["orders"].take();
-        let orders = raw_orders.as_array().cloned().unwrap_or_default();
-        if let Some(obj) = prefs.as_object_mut() {
-            for k in [
-                "orders",
-                "youtubeChoices",
-                "recentReceipts",
-                "quotaArchive",
-                "limitPause",
-                "twitch",
-                "spotify",
-            ] {
-                obj.remove(k);
+        // Avoid cloning private sessions, saved choices and history on each player poll.
+        let mut prefs = serde_json::Map::new();
+        if let Some(settings) = self.p.v.as_object() {
+            for (key, value) in settings {
+                match key.as_str() {
+                    "orders" | "youtubeChoices" | "recentReceipts" | "quotaArchive"
+                    | "limitPause" | "twitch" | "spotify" => continue,
+                    _ => prefs.insert(key.clone(), value.clone()),
+                };
             }
         }
         View {
             intake: self.intake,
             queue: Queue::snapshot(&self.p, &self.player),
-            prefs,
-            orders,
+            prefs: Value::Object(prefs),
+            orders: self.p.orders().to_vec(),
             rewards: self.rewards.clone(),
             running: self.session.is_some(),
             connected: self.connected,
@@ -316,6 +311,14 @@ impl Engine {
     }
     fn log(&self, v: impl Into<String>) {
         let _ = self.tx.send(Reply::Log(v.into()));
+    }
+    fn log_poll_error(&self, error: anyhow::Error) -> Result<()> {
+        // The engine must stop intake if a background poll cannot persist state.
+        if error.is::<SaveError>() {
+            return Err(error);
+        }
+        self.log(describe_for_log(&error));
+        Ok(())
     }
     fn update_player_readiness(&mut self, result: Result<Value>) -> Result<()> {
         self.device.clear();
@@ -764,8 +767,9 @@ impl Engine {
             Cmd::Skip => self.player.skip(&self.a, &mut self.p)?,
             Cmd::Clean => self.player.clean(&mut self.p)?,
             Cmd::Hide(ids) => {
-                for o in self.p.v["orders"].as_array_mut().unwrap() {
-                    if ids.iter().any(|id| id == s(o, "id")) {
+                let selected: std::collections::HashSet<_> = ids.into_iter().collect();
+                for o in self.p.orders_mut()? {
+                    if selected.contains(s(o, "id")) {
                         o["historyHidden"] = json!(true)
                     }
                 }
@@ -777,16 +781,11 @@ impl Engine {
                 let uri = orders::spotify(&raw).context(
                     "Введите полную ссылку на трек Spotify / Enter a full Spotify track link",
                 )?;
-                let broadcaster = self.p.v["broadcaster"].clone();
-                let o = self.p.v["orders"]
-                    .as_array_mut()
-                    .unwrap()
-                    .iter_mut()
-                    .find(|o| {
-                        o["id"] == id
-                            && o["broadcaster"] == broadcaster
-                            && o["status"] == "needs_track"
-                    })
+                let broadcaster = s(&self.p.v, "broadcaster").to_owned();
+                let o = self
+                    .p
+                    .order_mut(&broadcaster, &id)
+                    .filter(|o| o["status"] == "needs_track")
                     .context("Order unavailable")?;
                 o["uri"] = json!(uri);
                 o["status"] = json!("pending");
@@ -798,9 +797,9 @@ impl Engine {
             }
             Cmd::Resolve(id, added) => {
                 self.p.expire_track_choices(now())?;
-                let i = self.p.v["orders"]
-                    .as_array()
-                    .unwrap()
+                let i = self
+                    .p
+                    .orders()
                     .iter()
                     .position(|o| {
                         s(o, "id") == id
@@ -869,14 +868,18 @@ impl Engine {
         Ok(())
     }
     fn process_due(&mut self, index: usize) -> Result<()> {
-        let playing = (!self.player.uri().is_empty()).then(|| self.player.data["item"].clone());
+        let playing = (!self.player.uri().is_empty()).then(|| &self.player.data["item"]);
         let progress = |profile: &Profile| {
             let _ = self.tx.send(Reply::OrderProgress(
                 profile.orders().to_vec(),
                 Queue::snapshot(profile, &self.player),
             ));
         };
-        let was_pending = self.p.v["orders"][index]["status"] == "pending";
+        // Saving a completed order can trim history and shift every subsequent index.
+        let order = self.p.orders().get(index).context("Order unavailable")?;
+        let channel = s(order, "broadcaster").to_owned();
+        let id = s(order, "id").to_owned();
+        let was_pending = order["status"] == "pending";
         let log_failure = |error: &anyhow::Error| {
             let _ = self.tx.send(Reply::Log(describe_for_log(error)));
         };
@@ -884,7 +887,7 @@ impl Engine {
             &self.a,
             &mut self.p,
             index,
-            playing.as_ref(),
+            playing,
             progress,
             log_failure,
         ) {
@@ -894,11 +897,17 @@ impl Engine {
                 if e.is::<SaveError>() {
                     return Err(e);
                 }
-                orders::defer(&mut self.p, index, &e)?;
+                if let Some(current) = self.p.order_index(&channel, &id) {
+                    orders::defer(&mut self.p, current, &e)?;
+                }
                 self.log(describe_for_log(&e));
             }
         }
-        if was_pending && !self.p.v["orders"][index]["queuedAt"].is_null() {
+        if self.opened_at_capacity
+            && was_pending
+            && let Some(current) = self.p.order_index(&channel, &id)
+            && !self.p.v["orders"][current]["queuedAt"].is_null()
+        {
             self.opened_at_capacity = false;
         }
         Ok(())
@@ -931,10 +940,7 @@ impl Engine {
         if t >= self.next_poll {
             self.next_poll = t + 10;
             if let Err(e) = orders::recover(&self.a, &mut self.p) {
-                if e.is::<SaveError>() {
-                    return Err(e);
-                }
-                self.log(describe_for_log(&e))
+                self.log_poll_error(e)?;
             }
             changed = true
         }
@@ -945,7 +951,7 @@ impl Engine {
                 .refresh(&self.a, &mut self.p)
                 .map(|()| self.player.data["device"].clone());
             if let Err(error) = self.update_player_readiness(result) {
-                self.log(describe_for_log(&error))
+                self.log_poll_error(error)?;
             }
             changed = true;
         }
@@ -955,17 +961,16 @@ impl Engine {
         }
         if changed || t >= self.next_reward {
             if let Err(error) = self.sync_intake() {
-                if error.is::<SaveError>() {
-                    return Err(error);
-                }
-                self.log(describe_for_log(&error));
+                self.log_poll_error(error)?;
             }
             changed = true;
         }
         if t >= self.next_count {
             self.next_count = t + 30;
-            if self.player.count(&self.a, &mut self.p).is_err() {
-                self.player.viewers = None
+            if let Err(error) = self.player.count(&self.a, &mut self.p)
+                && error.is::<SaveError>()
+            {
+                return Err(error);
             }
             changed = true
         }
@@ -1219,6 +1224,35 @@ mod tests {
     }
 
     #[test]
+    fn player_poll_propagates_storage_failure_before_processing_more_orders() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("tb-poll-{:x}", rand::random::<u128>()));
+        let mut p = Profile::open(dir.clone())?;
+        p.v["spotify"] = json!({"access_token":"fixture","expires":now()+3600});
+        p.v["autoHidePlayed"] = json!(true);
+        p.v["orders"] = json!([{"id":"finished","status":"done","played":true}]);
+        p.dir = dir.join("missing");
+        let (tx, _rx) = mpsc::channel();
+        let mut engine = Engine::new(p, tx);
+        let (_events, incoming) = mpsc::sync_channel(1);
+        engine.session = Some((Arc::new(AtomicBool::new(false)), incoming));
+        engine.next_validate = i64::MAX;
+        engine.next_poll = i64::MAX;
+        engine.next_count = i64::MAX;
+        engine.next_reward = i64::MAX;
+        let (api, server) = serve_fixture(vec![("GET /spotify/me/player ", 204, "")])?;
+        engine.a = api;
+        let result = engine.tick();
+        server.join().unwrap()?;
+        std::fs::remove_file(dir.join("settings.bin"))?;
+        std::fs::remove_dir(dir)?;
+        let error = result.unwrap_err();
+        assert!(error.is::<SaveError>());
+        engine.error(&error);
+        assert!(engine.session.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn manual_youtube_choice_survives_restart_and_history_cleanup() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("tb-choice-{:x}", rand::random::<u128>()));
         let mut p = Profile::open(dir.clone())?;
@@ -1258,8 +1292,14 @@ mod tests {
             metadata, add, mark, metadata, add, mark, metadata, mark, metadata, mark,
         ])?;
         engine.a = api;
-        engine.process_due(0)?;
-        assert_eq!(engine.p.v["orders"][0]["status"], "done");
+        // Completing this order trims one historical row and shifts the new order.
+        let history = (0..500).map(|id| json!({"id":id.to_string(),"status":"done","played":true}));
+        engine.p.orders_mut()?.splice(..0, history);
+        engine.opened_at_capacity = true;
+        engine.process_due(500)?;
+        assert_eq!(engine.p.orders().len(), 500);
+        assert_eq!(engine.p.v["orders"][499]["status"], "done");
+        assert!(!engine.opened_at_capacity);
         assert!(engine.view().prefs.get("youtubeChoices").is_none());
         engine.p.v["orders"] = json!([]);
         engine.p.save()?;

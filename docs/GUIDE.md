@@ -2,7 +2,7 @@
 
 **English** · [Русский](GUIDE.ru.md)
 
-TrackBridge connects Twitch Channel Points song requests directly to your Spotify queue on Windows. Version **1.16.0** introduces a complete **Stage Glass Top-Bar** interface redesign built on **Tauri v2 + React + TypeScript + Tailwind CSS** over the Rust backend.
+TrackBridge connects Twitch Channel Points song requests directly to your Spotify queue on Windows.
 
 ---
 
@@ -17,13 +17,15 @@ TrackBridge connects Twitch Channel Points song requests directly to your Spotif
 
 ## Install & Run
 
+Open the [latest stable release](https://github.com/Rub1nchik702/TrackBridge/releases/latest) and expand **Assets**. If the version you need is still in development, sign in to GitHub, open a successful [Windows build](https://github.com/Rub1nchik702/TrackBridge/actions/workflows/build-windows.yml?query=branch%3Amain) and download its archive from **Artifacts**. Install builds from Actions manually.
+
 ### Option 1 — Windows Installer (recommended)
-1. Download `TrackBridge-1.17.1-setup.exe` from the [latest release](https://github.com/Rub1nchik702/TrackBridge/releases/latest).
+1. Choose the file ending in `-setup.exe`.
 2. Run the installer — it installs `TrackBridge.exe` together with `WebView2Loader.dll` and preserves your `%APPDATA%\TrackBridge` profile across updates.
 3. Open TrackBridge from the Start menu. When updating, first exit any running copy, including one minimized to the tray.
 
 ### Option 2 — Portable ZIP
-1. Download `TrackBridge-1.17.1-win.zip` and extract all files into a writable folder (keep `WebView2Loader.dll` beside `TrackBridge.exe`).
+1. Download `TrackBridge-<version>-win.zip` and extract all files into a writable folder (keep `WebView2Loader.dll` beside `TrackBridge.exe`).
 2. *(Optional)* Create an empty `portable.txt` next to `TrackBridge.exe` if you want settings and sessions stored in a local `data\` folder instead of `%APPDATA%\TrackBridge`.
 3. Run `TrackBridge.exe` from the extracted folder. For updates, exit the app before replacing the files and keep `portable.txt` and the `data` folder if you use them.
 

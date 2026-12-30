@@ -1,4 +1,4 @@
-TrackBridge 1.17.0 — third-party notices
+TrackBridge — third-party notices
 
 This file lists the direct dependencies resolved in package-lock.json and
 src-tauri/Cargo.lock, along with platform components, fonts and installer tooling.

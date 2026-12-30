@@ -90,6 +90,47 @@ mod tests {
     }
 
     #[test]
+    fn seeking_back_within_a_track_keeps_the_request_and_votes() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("tb-seek-{:x}", rand::random::<u128>()));
+        let mut p = Profile::open(dir.clone())?;
+        p.v["broadcaster"] = json!("owner");
+        p.v["spotify"] = json!({"access_token":"test","expires":now()+3600});
+        p.v["orders"] = json!([{
+            "id":"current", "broadcaster":"owner", "status":"done", "uri":"spotify:track:one"
+        }]);
+        let (api, server) = serve_fixture(vec![
+            (
+                "GET /spotify/me/player ",
+                200,
+                r#"{"is_playing":true,"progress_ms":92000,"item":{"uri":"spotify:track:one","type":"track"}}"#,
+            ),
+            (
+                "GET /spotify/me/player ",
+                200,
+                r#"{"is_playing":true,"progress_ms":45000,"item":{"uri":"spotify:track:one","type":"track"}}"#,
+            ),
+            (
+                "GET /spotify/me/player ",
+                200,
+                r#"{"is_playing":false,"progress_ms":null,"item":{"uri":"spotify:track:one","type":"track"}}"#,
+            ),
+        ])?;
+        let mut player = Player::default();
+        player.refresh(&api, &mut p)?;
+        player.voters.insert("viewer".into());
+        for _ in 0..2 {
+            player.refresh(&api, &mut p)?;
+            assert_eq!(player.observed, "current");
+            assert!(!b(&p.orders()[0], "played"));
+            assert!(player.voters.contains("viewer"));
+        }
+        server.join().unwrap()?;
+        std::fs::remove_file(dir.join("settings.bin"))?;
+        std::fs::remove_dir(dir)?;
+        Ok(())
+    }
+
+    #[test]
     fn playback_completion_requires_confirmed_playback_and_allows_manual_mark_played() -> Result<()>
     {
         let dir = std::env::temp_dir().join(format!("tb-player-{:x}", rand::random::<u128>()));
@@ -409,8 +450,13 @@ impl Player {
         self.last_player_read = now();
         let data = a.call(p, true, "GET", "me/player", None)?;
         let uri = s(&data["item"], "uri");
-        let restart =
-            self.uri() == uri && n(&data, "progress_ms") + 3000 < n(&self.data, "progress_ms");
+        // A restart should land near the beginning within one player poll plus jitter.
+        let restart = self.uri() == uri
+            && b(&data, "is_playing")
+            && data["progress_ms"].as_u64().is_some_and(|position| {
+                position <= 5_000
+                    && position + 3_000 < self.data["progress_ms"].as_u64().unwrap_or(0)
+            });
         if self.uri() != uri || restart {
             self.voters.clear();
             self.threshold = 0;
@@ -473,22 +519,23 @@ impl Player {
         let item = &self.data["item"];
         let has_current = !self.uri().is_empty() && item.is_object();
         let has_exact_uri_match = has_current
+            && self.observed.is_empty()
             && p.orders()
                 .iter()
                 .any(|o| orders::matches_spotify_uri(o, item));
-        if let Some(orders) = p.v["orders"].as_array_mut() {
-            for o in orders {
-                let is_current = (!self.observed.is_empty() && s(o, "id") == self.observed)
-                    || (has_current
-                        && (orders::matches_spotify_uri(o, item)
-                            || (self.observed.is_empty()
-                                && !has_exact_uri_match
-                                && orders::matches_spotify_identity(o, item))));
-                if o["status"] == "done" && b(o, "played") && !b(o, "historyHidden") && !is_current
-                {
-                    o["historyHidden"] = json!(true);
-                    dirty = true
-                }
+        for o in p.orders_mut()? {
+            if o["status"] != "done" || !b(o, "played") || b(o, "historyHidden") {
+                continue;
+            }
+            let is_current = (!self.observed.is_empty() && s(o, "id") == self.observed)
+                || (has_current
+                    && (orders::matches_spotify_uri(o, item)
+                        || (self.observed.is_empty()
+                            && !has_exact_uri_match
+                            && orders::matches_spotify_identity(o, item))));
+            if !is_current {
+                o["historyHidden"] = json!(true);
+                dirty = true
             }
         }
         if dirty {
