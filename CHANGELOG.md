@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.17.1
 
-- License TrackBridge under the GNU General Public License, version 3 only (GPL-3.0-only).
+- Show the failed API request and the service's response in the event log, including Spotify queue errors.
+- Use the Windows system HTTP proxy and bypass list for API requests and Twitch EventSub.
+- License TrackBridge under the GNU General Public License, version 3 only (GPL-3.0-only), and include updated third-party notices.
 
 ## 1.17.0
 

@@ -6,15 +6,21 @@
 
 # TrackBridge
 
-**Windows · 1.17.0 · by Rub1nchik**
+**Windows · 1.17.1 · by Rub1nchik**
 
 **English** · [Русский](README.ru.md)
 
 Twitch Channel Points song requests → your Spotify queue. Viewers submit a link; TrackBridge adds a matching Spotify track without interrupting the current song.
 
-**[Download Installer (1.17.0)](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-setup.exe)** · **[Download Portable ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-win.zip)** · **[Setup with screenshots](docs/GUIDE.md#setup)** · [Report a problem](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
+**[Download Installer (1.17.1)](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-setup.exe)** · **[Download Portable ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-win.zip)** · **[Setup with screenshots](docs/GUIDE.md#setup)** · [Report a problem](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
 
 ![TrackBridge 1.17.0 Live Desk with inline 5-candidate Spotify picker](assets/overview-1.17.0-en.png)
+
+## What's new in 1.17.1
+
+- **Windows system HTTP proxy support:** Re-reads Windows proxy settings and bypass rules for Spotify, Twitch API, Twitch EventSub, and update checks.
+- **Detailed API diagnostics in Event Log:** Logs the failed API request and the service's error message, including Spotify queue failures.
+- **GPL-3.0-only license:** Licensed under GNU General Public License v3 only, with updated third-party notices.
 
 ## What's new in 1.17.0
 
@@ -57,7 +63,7 @@ See the [full guide & screenshots](docs/GUIDE.md#screenshots) for step-by-step s
 
 ## Get started
 
-1. **Install.** Download the [Windows installer](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-setup.exe), run it, and open TrackBridge from the Start menu. To run without installing, [download the ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.0/TrackBridge-1.17.0-win.zip), extract the whole archive to a writable folder, and open `TrackBridge.exe` there.
+1. **Install.** Download the [Windows installer](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-setup.exe), run it, and open TrackBridge from the Start menu. To run without installing, [download the ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-win.zip), extract the whole archive to a writable folder, and open `TrackBridge.exe` there.
 2. **Connect.** In **Setup wizard**, enter your Twitch Client ID and connect your channel. Enter your Spotify Client ID, copy the Redirect URI from the wizard into your app settings in Spotify Developer Dashboard, and connect Spotify. Select a Channel Points reward with text input, play a track in Spotify on your PC, and check the player.
 3. **Try a request.** On **Live**, choose **Start** and wait for **On Air**. Redeem the selected reward with a Spotify link and confirm that the track appears in the queue.
 

@@ -539,7 +539,7 @@ impl Engine {
         std::thread::spawn(move || events::run(c, tx));
     }
     fn error(&mut self, e: &anyhow::Error) {
-        self.log(describe(e));
+        self.log(describe_for_log(e));
         if e.is::<SaveError>() {
             self.stop();
             self.log("Приём остановлен. Проверьте доступ к папке data и перезапустите приложение. / Storage error. Check the data directory and restart.");
@@ -862,8 +862,17 @@ impl Engine {
             ));
         };
         let was_pending = self.p.v["orders"][index]["status"] == "pending";
-        match orders::process_with_playing(&self.a, &mut self.p, index, playing.as_ref(), progress)
-        {
+        let log_failure = |error: &anyhow::Error| {
+            let _ = self.tx.send(Reply::Log(describe_for_log(error)));
+        };
+        match orders::process_with_playing(
+            &self.a,
+            &mut self.p,
+            index,
+            playing.as_ref(),
+            progress,
+            log_failure,
+        ) {
             Ok(Some(warning)) => self.log(warning),
             Ok(None) => (),
             Err(e) => {
@@ -871,7 +880,7 @@ impl Engine {
                     return Err(e);
                 }
                 orders::defer(&mut self.p, index, &e)?;
-                self.log(describe(&e));
+                self.log(describe_for_log(&e));
             }
         }
         if was_pending && !self.p.v["orders"][index]["queuedAt"].is_null() {
@@ -910,7 +919,7 @@ impl Engine {
                 if e.is::<SaveError>() {
                     return Err(e);
                 }
-                self.log(describe(&e))
+                self.log(describe_for_log(&e))
             }
             changed = true
         }
@@ -921,7 +930,7 @@ impl Engine {
                 .refresh(&self.a, &mut self.p)
                 .map(|()| self.player.data["device"].clone());
             if let Err(error) = self.update_player_readiness(result) {
-                self.log(describe(&error))
+                self.log(describe_for_log(&error))
             }
             changed = true;
         }
@@ -934,7 +943,7 @@ impl Engine {
                 if error.is::<SaveError>() {
                     return Err(error);
                 }
-                self.log(describe(&error));
+                self.log(describe_for_log(&error));
             }
             changed = true;
         }
@@ -950,7 +959,7 @@ impl Engine {
     pub fn run(mut self, rx: Receiver<Cmd>, exit: Cancel, preview: bool) {
         if !preview && !s(&self.p.v["twitch"], "access_token").is_empty() {
             if let Err(e) = self.command(Cmd::Rewards) {
-                self.log(describe(&e))
+                self.log(describe_for_log(&e))
             }
             self.publish()
         }

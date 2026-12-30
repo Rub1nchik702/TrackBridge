@@ -1,4 +1,4 @@
-# TrackBridge 1.17.0 — Полная инструкция
+# TrackBridge 1.17.1 — Полная инструкция
 
 [English](GUIDE.md) · **Русский**
 
@@ -18,12 +18,12 @@ TrackBridge связывает заказы музыки за баллы кан�
 ## Установка и запуск
 
 ### Вариант 1 — Установщик Windows (рекомендуется)
-1. Скачайте `TrackBridge-1.17.0-setup.exe` из [последнего релиза](https://github.com/Rub1nchik702/TrackBridge/releases/latest).
+1. Скачайте `TrackBridge-1.17.1-setup.exe` из [последнего релиза](https://github.com/Rub1nchik702/TrackBridge/releases/latest).
 2. Запустите установщик — он установит `TrackBridge.exe` вместе с `WebView2Loader.dll` и сохранит ваш профиль в `%APPDATA%\TrackBridge` при обновлениях.
 3. Откройте TrackBridge через меню «Пуск». При обновлении сначала закройте запущенную копию, включая окно, свёрнутое в трей.
 
 ### Вариант 2 — Портативный архив ZIP
-1. Скачайте `TrackBridge-1.17.0-win.zip` и распакуйте все файлы в папку с правами на запись (`WebView2Loader.dll` должен лежать рядом с `TrackBridge.exe`).
+1. Скачайте `TrackBridge-1.17.1-win.zip` и распакуйте все файлы в папку с правами на запись (`WebView2Loader.dll` должен лежать рядом с `TrackBridge.exe`).
 2. *(Опционально)* Создайте пустой файл `portable.txt` рядом с `TrackBridge.exe`, чтобы настройки и сессии хранились в локальной папке `data\`, а не в `%APPDATA%\TrackBridge`.
 3. Запустите `TrackBridge.exe` из распакованной папки. При обновлении закройте программу перед заменой файлов и сохраните `portable.txt` и папку `data`, если они используются.
 

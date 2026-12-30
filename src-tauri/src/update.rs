@@ -57,7 +57,7 @@ fn get(url: &str, max: u64) -> Result<Vec<u8>> {
                     || host.ends_with(".githubusercontent.com")),
             "Unexpected update host"
         );
-        let r = http.get(u.as_str()).call()?;
+        let r = http.get(u.as_str())?.call()?;
         if (300..400).contains(&r.status()) {
             u = u.join(r.header("Location").context("Redirect missing")?)?;
             continue;

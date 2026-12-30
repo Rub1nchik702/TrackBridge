@@ -1,4 +1,5 @@
 use crate::profile::*;
+use crate::proxy::SystemProxy;
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
@@ -7,7 +8,7 @@ use std::{
     io::{Read, Write},
     net::TcpListener,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -43,13 +44,70 @@ pub fn wait(c: &Cancel, secs: u64) -> Result<()> {
 }
 pub const SPOTIFY_REDIRECT_URI: &str = "http://127.0.0.1:43821/callback";
 
-pub fn client() -> ureq::Agent {
+fn agent_builder() -> ureq::AgentBuilder {
     ureq::AgentBuilder::new()
         .tls_connector(Arc::new(native_tls::TlsConnector::new().unwrap()))
         .timeout(Duration::from_secs(20))
         .redirects(0)
         .user_agent(concat!("TrackBridge/", env!("TRACKBRIDGE_VERSION")))
-        .build()
+}
+
+pub struct HttpClient {
+    direct: ureq::Agent,
+    proxy_override: Option<SystemProxy>,
+    proxy_agent: Mutex<Option<(Url, ureq::Agent)>>,
+}
+
+impl HttpClient {
+    fn new(proxy_override: Option<SystemProxy>) -> Self {
+        Self {
+            direct: agent_builder().build(),
+            proxy_override,
+            proxy_agent: Mutex::default(),
+        }
+    }
+
+    fn request(&self, method: &str, url: &str) -> Result<ureq::Request> {
+        let target = Url::parse(url)?;
+        let proxy = match &self.proxy_override {
+            Some(settings) => settings.for_url(&target),
+            None => SystemProxy::for_current_user(&target),
+        }?;
+        let Some(proxy) = proxy else {
+            return Ok(self.direct.request(method, url));
+        };
+        // ureq 2 cannot parse an IPv6 literal as a proxy hostname.
+        ensure!(
+            !matches!(proxy.host(), Some(url::Host::Ipv6(_))),
+            "Windows HTTP proxy requires a hostname or IPv4 address"
+        );
+        let mut cached = self.proxy_agent.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((address, agent)) = cached.as_ref()
+            && address == &proxy
+        {
+            return Ok(agent.request(method, url));
+        }
+        let config = ureq::Proxy::new(proxy.as_str()).context("Invalid Windows HTTP proxy")?;
+        let agent = agent_builder()
+            .proxy(config)
+            .max_idle_connections(0)
+            .build();
+        let request = agent.request(method, url);
+        *cached = Some((proxy, agent));
+        Ok(request)
+    }
+
+    pub fn get(&self, url: &str) -> Result<ureq::Request> {
+        self.request("GET", url)
+    }
+
+    fn post(&self, url: &str) -> Result<ureq::Request> {
+        self.request("POST", url)
+    }
+}
+
+pub fn client() -> HttpClient {
+    HttpClient::new(None)
 }
 pub fn enc(x: &str) -> String {
     url::form_urlencoded::byte_serialize(x.as_bytes()).collect()
@@ -76,6 +134,7 @@ pub struct ApiError {
     pub message: String,
     pub retry_after: Option<i64>,
     pub auth_expired: bool,
+    diagnostic: String,
 }
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -84,11 +143,13 @@ impl std::fmt::Display for ApiError {
 }
 impl std::error::Error for ApiError {}
 
-fn parse_api_error(err: ureq::Error, is_oauth: bool) -> anyhow::Error {
+fn parse_api_error(err: ureq::Error, is_oauth: bool, request: &str) -> anyhow::Error {
     match err {
         ureq::Error::Status(code, resp) => {
             let retry_after = resp.header("Retry-After").and_then(|x| x.parse().ok());
-            let body = resp.into_string().unwrap_or_default();
+            let plain_text = resp.content_type() == "text/plain";
+            let mut body = String::new();
+            let _ = resp.into_reader().take(16_384).read_to_string(&mut body);
             let parsed = serde_json::from_str::<Value>(&body).ok();
             let reason = parsed
                 .as_ref()
@@ -129,16 +190,50 @@ fn parse_api_error(err: ureq::Error, is_oauth: bool) -> anyhow::Error {
             } else {
                 format!("HTTP {code}")
             };
+            let response_message = parsed
+                .as_ref()
+                .and_then(|v| v["error_description"].as_str())
+                .filter(|text| !text.trim().is_empty())
+                .unwrap_or(detail);
+            let response_message = if response_message.trim().is_empty() && plain_text && !is_oauth
+            {
+                body.as_str()
+            } else {
+                response_message
+            };
+            let mut diagnostic = format!("{request}: HTTP {code}");
+            for text in [response_message, reason, oauth_err] {
+                let text: String = text
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .filter(|ch| !ch.is_control())
+                    .take(500)
+                    .collect();
+                if !text.is_empty() {
+                    diagnostic.push_str(" — ");
+                    diagnostic.push_str(&text);
+                }
+            }
             ApiError {
                 status: code,
                 message,
                 retry_after,
                 auth_expired,
+                diagnostic,
             }
             .into()
         }
         other => other.into(),
     }
+}
+
+fn parse_web_api_error(err: ureq::Error, sp: bool, method: &str, path: &str) -> anyhow::Error {
+    let service = if sp { "Spotify" } else { "Twitch" };
+    let prefix = if sp { "/v1" } else { "/helix" };
+    let path = path.split('?').next().unwrap_or(path);
+    parse_api_error(err, false, &format!("{service} {method} {prefix}/{path}"))
 }
 
 pub fn status(err: &anyhow::Error) -> u16 {
@@ -180,13 +275,19 @@ pub fn describe(e: &anyhow::Error) -> String {
         e.to_string()
     }
 }
+pub fn describe_for_log(e: &anyhow::Error) -> String {
+    if let Some(api_err) = e.downcast_ref::<ApiError>() {
+        return api_err.diagnostic.clone();
+    }
+    describe(e)
+}
 pub fn rows(v: &Value) -> Result<&Vec<Value>> {
     let list = v["data"].as_array().context("Invalid API data")?;
     ensure!(list.iter().all(Value::is_object), "Invalid API rows");
     Ok(list)
 }
 pub struct Api {
-    pub http: ureq::Agent,
+    pub http: HttpClient,
     fixture_port: Option<u16>,
 }
 impl Api {
@@ -198,7 +299,7 @@ impl Api {
     }
     pub(crate) fn loopback_fixture(port: u16) -> Self {
         Self {
-            http: client(),
+            http: HttpClient::new(Some(SystemProxy::default())),
             fixture_port: Some(port),
         }
     }
@@ -216,13 +317,20 @@ impl Api {
             };
             let val = self
                 .http
-                .post(url)
+                .post(url)?
                 .send_form(&[
                     ("grant_type", "refresh_token"),
                     ("refresh_token", s(&p.v[key], "refresh_token")),
                     ("client_id", s(&p.v, &format!("{key}Id"))),
                 ])
-                .map_err(|e| parse_api_error(e, true))?
+                .map_err(|e| {
+                    let request = if sp {
+                        "Spotify POST /api/token (refresh)"
+                    } else {
+                        "Twitch POST /oauth2/token (refresh)"
+                    };
+                    parse_api_error(e, true, request)
+                })?
                 .into_json()?;
             self.token(p, key, val)?;
         }
@@ -253,7 +361,7 @@ impl Api {
         };
         let mut req = self
             .http
-            .request(method, &url)
+            .request(method, &url)?
             .set("Authorization", &format!("Bearer {token}"));
         if !sp {
             req = req.set("Client-Id", s(&p.v, "twitchId"))
@@ -263,7 +371,7 @@ impl Api {
         } else {
             req.call()
         }
-        .map_err(|e| parse_api_error(e, false))?;
+        .map_err(|e| parse_web_api_error(e, sp, method, path))?;
         let _ = resp.into_string();
         Ok(())
     }
@@ -290,7 +398,7 @@ impl Api {
         };
         let mut req = self
             .http
-            .request(method, &url)
+            .request(method, &url)?
             .set("Authorization", &format!("Bearer {token}"));
         if !sp {
             req = req.set("Client-Id", s(&p.v, "twitchId"))
@@ -302,7 +410,7 @@ impl Api {
         } else {
             req.call()
         }
-        .map_err(|e| parse_api_error(e, false))?;
+        .map_err(|e| parse_web_api_error(e, sp, method, path))?;
         let data = resp.into_string()?;
         if data.trim().is_empty() {
             Ok(json!({}))
@@ -314,7 +422,7 @@ impl Api {
         let t = self.access(p, false)?;
         let v: Value = self
             .http
-            .get("https://id.twitch.tv/oauth2/validate")
+            .get("https://id.twitch.tv/oauth2/validate")?
             .set("Authorization", &format!("OAuth {t}"))
             .call()?
             .into_json()?;
@@ -342,7 +450,7 @@ impl Api {
             let scopes = "channel:read:redemptions channel:manage:redemptions user:write:chat user:read:chat";
             let v: Value = self
                 .http
-                .post("https://id.twitch.tv/oauth2/device")
+                .post("https://id.twitch.tv/oauth2/device")?
                 .send_form(&[("client_id", id.as_str()), ("scopes", scopes)])?
                 .into_json()?;
             check(c)?;
@@ -356,7 +464,7 @@ impl Api {
                 wait(c, interval)?;
                 let reply = self
                     .http
-                    .post("https://id.twitch.tv/oauth2/token")
+                    .post("https://id.twitch.tv/oauth2/token")?
                     .send_form(&[
                         ("client_id", &id),
                         ("scopes", scopes),
@@ -449,14 +557,15 @@ impl Api {
                         .context("Spotify login canceled")?;
                     let data = self
                         .http
-                        .post("https://accounts.spotify.com/api/token")
+                        .post("https://accounts.spotify.com/api/token")?
                         .send_form(&[
                             ("client_id", &id),
                             ("grant_type", "authorization_code"),
                             ("code", &code),
                             ("redirect_uri", redirect),
                             ("code_verifier", &verifier),
-                        ])?
+                        ])
+                        .map_err(|e| parse_api_error(e, true, "Spotify POST /api/token (connect)"))?
                         .into_json()?;
                     check(c)?;
                     return self.token(p, "spotify", data);
@@ -512,6 +621,74 @@ impl Api {
 mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
+
+    #[test]
+    fn spotify_requests_use_the_configured_http_proxy() -> Result<()> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let settings = SystemProxy::new(listener.local_addr()?.to_string(), String::new());
+        let api = Api {
+            http: HttpClient::new(Some(settings)),
+            fixture_port: None,
+        };
+        let server = std::thread::spawn(move || -> Result<()> {
+            let (mut stream, _) = listener.accept()?;
+            stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            reader.read_line(&mut line)?;
+            assert_eq!(line, "CONNECT api.spotify.com:443 HTTP/1.1\r\n");
+            loop {
+                line.clear();
+                ensure!(
+                    reader.read_line(&mut line)? > 0,
+                    "Incomplete CONNECT request"
+                );
+                if line == "\r\n" {
+                    break;
+                }
+                assert!(!line.contains("test-access-token"));
+            }
+            stream.write_all(
+                b"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n",
+            )?;
+            Ok(())
+        });
+        let mut p = Profile {
+            dir: Default::default(),
+            v: defaults(),
+        };
+        p.v["spotify"] = json!({"access_token": "test-access-token", "expires": now() + 3600});
+        let error = api
+            .call(&mut p, true, "GET", "tracks/test", None)
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<ureq::Error>().map(ureq::Error::kind),
+            Some(ureq::ErrorKind::ProxyUnauthorized)
+        );
+        server.join().unwrap()
+    }
+
+    #[test]
+    fn spotify_http_error_logs_request_and_response_details() -> Result<()> {
+        let response = ureq::Response::new(
+            403,
+            "Forbidden",
+            r#"{"error":{"status":403,"message":"Insufficient client scope","reason":"MISSING_SCOPE"}}"#,
+        )?;
+        let error = parse_web_api_error(
+            ureq::Error::Status(403, response),
+            true,
+            "GET",
+            "search?type=track&q=private-search",
+        );
+        assert_eq!(status(&error), 403);
+        assert_eq!(describe(&error), "HTTP 403");
+        assert_eq!(
+            describe_for_log(&error),
+            "Spotify GET /v1/search: HTTP 403 — Insufficient client scope — MISSING_SCOPE"
+        );
+        Ok(())
+    }
 
     #[test]
     fn empty_post_sends_content_length_zero() -> Result<()> {

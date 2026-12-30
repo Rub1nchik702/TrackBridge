@@ -6,6 +6,7 @@ mod language;
 mod orders;
 mod player;
 mod profile;
+mod proxy;
 mod queue;
 mod runtime;
 mod sound;

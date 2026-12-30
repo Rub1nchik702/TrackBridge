@@ -304,8 +304,8 @@
 
 .tb-nav-indicator[data-animated='true'] {
   transition:
-    transform var(--dur-modal) var(--ease-out),
-    width var(--dur-modal) var(--ease-out);
+    transform 260ms var(--ease-out),
+    width 260ms var(--ease-out);
 }
 
 /* Directional view transition when switching main tabs */

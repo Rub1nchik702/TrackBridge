@@ -1,4 +1,4 @@
-# TrackBridge 1.17.0 — Full Guide
+# TrackBridge 1.17.1 — Full Guide
 
 **English** · [Русский](GUIDE.ru.md)
 
@@ -18,12 +18,12 @@ TrackBridge connects Twitch Channel Points song requests directly to your Spotif
 ## Install & Run
 
 ### Option 1 — Windows Installer (recommended)
-1. Download `TrackBridge-1.17.0-setup.exe` from the [latest release](https://github.com/Rub1nchik702/TrackBridge/releases/latest).
+1. Download `TrackBridge-1.17.1-setup.exe` from the [latest release](https://github.com/Rub1nchik702/TrackBridge/releases/latest).
 2. Run the installer — it installs `TrackBridge.exe` together with `WebView2Loader.dll` and preserves your `%APPDATA%\TrackBridge` profile across updates.
 3. Open TrackBridge from the Start menu. When updating, first exit any running copy, including one minimized to the tray.
 
 ### Option 2 — Portable ZIP
-1. Download `TrackBridge-1.17.0-win.zip` and extract all files into a writable folder (keep `WebView2Loader.dll` beside `TrackBridge.exe`).
+1. Download `TrackBridge-1.17.1-win.zip` and extract all files into a writable folder (keep `WebView2Loader.dll` beside `TrackBridge.exe`).
 2. *(Optional)* Create an empty `portable.txt` next to `TrackBridge.exe` if you want settings and sessions stored in a local `data\` folder instead of `%APPDATA%\TrackBridge`.
 3. Run `TrackBridge.exe` from the extracted folder. For updates, exit the app before replacing the files and keep `portable.txt` and the `data` folder if you use them.
 

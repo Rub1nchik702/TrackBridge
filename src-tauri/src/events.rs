@@ -1,5 +1,6 @@
 use crate::api::{Cancel, check, wait};
 use crate::profile::s;
+use crate::proxy::{SystemProxy, connect_tcp, connect_tunnel};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::{net::TcpStream, sync::mpsc::SyncSender, time::Duration};
@@ -20,17 +21,11 @@ fn connect(url: &str) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
         uri.scheme() == "wss" && allowed_host && uri.port().is_none() && uri.username().is_empty(),
         "Unexpected Twitch URL"
     );
-    use std::net::ToSocketAddrs;
-    let mut socket = None;
-    for addr in (host, 443).to_socket_addrs()? {
-        if let Ok(s) = TcpStream::connect_timeout(&addr, Duration::from_secs(8)) {
-            socket = Some(s);
-            break;
-        }
-    }
-    let socket = socket.context("Twitch connection failed")?;
-    socket.set_read_timeout(Some(Duration::from_secs(12)))?;
-    socket.set_write_timeout(Some(Duration::from_secs(10)))?;
+    let proxy = SystemProxy::for_current_user(&uri)?;
+    let socket = match proxy {
+        Some(proxy) => connect_tunnel(&proxy, host, 443)?,
+        None => connect_tcp(host, 443).context("Twitch connection failed")?,
+    };
     let cfg = tungstenite::protocol::WebSocketConfig {
         max_message_size: Some(1 << 20),
         ..Default::default()

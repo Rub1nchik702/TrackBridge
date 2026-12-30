@@ -226,7 +226,7 @@ fn resolve(a: &Api, p: &mut Profile, raw: &str) -> Result<String> {
         .http
         .get(&format!(
             "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v={id}"
-        ))
+        ))?
         .call()
     {
         Ok(r) => r.into_json()?,
@@ -485,7 +485,7 @@ fn prepare(a: &Api, p: &mut Profile, i: usize, current_item: Option<&Value>) -> 
     Ok(uri)
 }
 pub fn process(a: &Api, p: &mut Profile, i: usize) -> Result<Option<String>> {
-    process_with_playing(a, p, i, None, |_| {})
+    process_with_playing(a, p, i, None, |_| {}, |_| {})
 }
 pub fn process_with_playing(
     a: &Api,
@@ -493,6 +493,7 @@ pub fn process_with_playing(
     i: usize,
     current_item: Option<&Value>,
     progress: impl Fn(&Profile),
+    log_failure: impl Fn(&anyhow::Error),
 ) -> Result<Option<String>> {
     let (broadcaster, order_id) = {
         let o = p.v["orders"]
@@ -531,6 +532,7 @@ pub fn process_with_playing(
                             true
                         }
                         Err(e) => {
+                            log_failure(&e);
                             let st = status(&e);
                             o["note"] = json!(describe(&e));
                             o["status"] = json!(match st {
@@ -554,6 +556,7 @@ pub fn process_with_playing(
                 }
             }
             Err(e) if status(&e) == 429 => {
+                log_failure(&e);
                 if let Some(o) = p.order_mut(&broadcaster, &order_id) {
                     o["spotifyRetryAt"] = json!(now() + retry(&e).max(1));
                 }
@@ -643,7 +646,7 @@ pub fn process_with_playing(
                 }
                 return Ok(Some(format!(
                     "Уведомление о добавлении / Queue notification: {}",
-                    describe(&error)
+                    describe_for_log(&error)
                 )));
             }
         }
@@ -685,7 +688,7 @@ pub fn process_with_playing(
                 }
                 return Ok(Some(format!(
                     "Уведомление о возврате / Refund notification: {}",
-                    describe(&error)
+                    describe_for_log(&error)
                 )));
             }
         }

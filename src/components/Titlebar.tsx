@@ -21,6 +21,7 @@ export const Titlebar: React.FC = () => {
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Partial<Record<AppTab, HTMLButtonElement | null>>>({});
+  const showWizard = activeTab === 'wizard' || !view.account.every(Boolean) || !view.prefs.reward;
   const [indicator, setIndicator] = useState<{ left: number; width: number; animated: boolean }>({
     left: 0,
     width: 0,
@@ -35,7 +36,7 @@ export const Titlebar: React.FC = () => {
       setIndicator((prev) => {
         const nextLeft = btn.offsetLeft;
         const nextWidth = btn.offsetWidth;
-        if (prev.left === nextLeft && prev.width === nextWidth && prev.animated === animate) {
+        if (prev.left === nextLeft && prev.width === nextWidth) {
           return prev;
         }
         return {
@@ -52,14 +53,17 @@ export const Titlebar: React.FC = () => {
     measureIndicator(true);
   }, [measureIndicator, lang, reviewOrders.length]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (view.demo) return;
     const navEl = navRef.current;
     if (!navEl || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => measureIndicator(false));
     observer.observe(navEl);
+    for (const button of navEl.querySelectorAll('button[role="tab"]')) {
+      observer.observe(button);
+    }
     return () => observer.disconnect();
-  }, [measureIndicator, view.demo]);
+  }, [measureIndicator, showWizard, view.demo]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -88,7 +92,7 @@ export const Titlebar: React.FC = () => {
     { id: 'moderation', label: t.nav.moderation },
     { id: 'settings', label: t.nav.settings },
   ];
-  if (activeTab === 'wizard' || !view.account.every(Boolean) || !view.prefs.reward) {
+  if (showWizard) {
     navItems.push({ id: 'wizard', label: t.nav.wizard });
   }
 
