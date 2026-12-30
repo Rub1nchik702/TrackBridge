@@ -18,9 +18,11 @@ Twitch Channel Points song requests → your Spotify queue. Viewers submit a lin
 
 ## What's new in 1.17.0
 
-- Close Twitch requests from Live while accepted requests finish. Moderation can pause new requests at a chosen duration and reopen them automatically, for example at 30 and 25 minutes.
-- Switch between Up next and History. Viewers can check the backlog with `!queue` or their estimated wait with `!position`.
-- Follow a first request in the Player step of the setup wizard. After setup, open the wizard from Settings or the service status menu.
+- **Manual reward pause:** Pause and reopen the Twitch reward right from **Live** while accepted requests, refunds, and chat commands keep processing. A manual pause stays closed until you reopen it.
+- **Optional soft queue limit:** Set a backlog duration limit in **Moderation**. The last track is accepted, then requests pause and reopen automatically once the backlog drops by 5 minutes or half the limit, whichever is smaller (for example, 30 → 25 minutes).
+- **Up next & History split:** Separate **Up next** from **History** with estimated wait times, requester details, search, history filters, and bulk hiding.
+- **Queue chat commands:** Rate-limited `!queue` and `!position` replies in English and Russian. Times and positions reflect TrackBridge requests and may differ after manual Spotify changes.
+- **First-request tracking in Setup wizard:** Follow a first request from Twitch through Spotify and back to Twitch in the Player step. After setup, reopen the wizard from **Settings** or the service status menu.
 
 ## What's new in 1.16.0 — Complete Redesign
 
@@ -47,7 +49,8 @@ See the [full guide & screenshots](docs/GUIDE.md#screenshots) for step-by-step s
 
 - Spotify links (including `intl-*` locale links) and Spotify matching for YouTube / YouTube Music / Shorts / `/live/` links.
 - Inline 1-click 5-candidate Spotify disambiguation with album art, live auto-refund countdown, and `1`–`5` keyboard shortcuts.
-- Automatic points refunds for rejected requests, Moderation rules, per-viewer quotas, and duplicate track protection (by URI and normalized title + artist).
+- Automatic points refunds for rejected requests, Moderation rules, per-viewer quotas, manual reward pause, optional soft queue duration limit, and duplicate track protection (by URI and normalized title + artist).
+- Separate **Up next** and **History** lists with estimated wait times, requester details, search, history filters, and bulk hiding.
 - `!song` / `!nowplaying` for the current track; `!skip` / `!voteskip` for chat skip voting; `!queue` and `!position` for rate-limited backlog and wait estimates; optional Twitch chat queue announcements.
 - Custom notification sound: adjustable volume, local MP3/audio import (first 5 seconds converted to WAV), or built-in chime.
 - Bilingual **RU / EN** UI & tray menu, offline Demo mode, system tray minimizing, and Windows reduced-motion support.
