@@ -277,16 +277,19 @@ impl Engine {
             };
         }
         let mut prefs = self.p.v.clone();
-        let orders = prefs["orders"].take().as_array().unwrap().clone();
-        for k in [
-            "orders",
-            "recentReceipts",
-            "quotaArchive",
-            "limitPause",
-            "twitch",
-            "spotify",
-        ] {
-            prefs.as_object_mut().unwrap().remove(k);
+        let raw_orders = prefs["orders"].take();
+        let orders = raw_orders.as_array().cloned().unwrap_or_default();
+        if let Some(obj) = prefs.as_object_mut() {
+            for k in [
+                "orders",
+                "recentReceipts",
+                "quotaArchive",
+                "limitPause",
+                "twitch",
+                "spotify",
+            ] {
+                obj.remove(k);
+            }
         }
         View {
             intake: self.intake,
@@ -854,7 +857,7 @@ impl Engine {
         let playing = (!self.player.uri().is_empty()).then(|| self.player.data["item"].clone());
         let progress = |profile: &Profile| {
             let _ = self.tx.send(Reply::OrderProgress(
-                profile.v["orders"].as_array().unwrap().clone(),
+                profile.orders().to_vec(),
                 Queue::snapshot(profile, &self.player),
             ));
         };

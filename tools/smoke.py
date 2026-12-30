@@ -9,7 +9,7 @@ Modeled after Merno's tools/smoke.py discipline:
 
 Usage:
   python tools/smoke.py
-  python tools/smoke.py --release-dir dist-release --expected-version 1.16.1
+  python tools/smoke.py --release-dir dist-release --expected-version 1.17.0
 """
 import argparse
 import base64
@@ -362,9 +362,22 @@ def check_ui_in_chrome(dist_dir: Path):
                     raise AssertionError(message)
 
                 wait_for_ui(
-                    "document.querySelectorAll('header nav button').length === 4",
+                    "document.querySelectorAll('header nav button').length === 3",
                     "Main navigation did not render",
                 )
+
+                def open_wizard_from_settings(label: str):
+                    cdp.eval("document.querySelectorAll('header nav button')[2]?.click()")
+                    btn_expr = (
+                        "Array.from(document.querySelectorAll('main button'))"
+                        f".find(b => b.textContent.trim() === {json.dumps(label)})"
+                    )
+                    wait_for_ui(f"Boolean({btn_expr})", f"Settings did not show '{label}' button")
+                    cdp.eval(f"{btn_expr}.click()")
+                    wait_for_ui(
+                        "document.querySelectorAll('header nav button').length === 4",
+                        "Setup Wizard tab did not appear in navigation",
+                    )
 
                 check_js = """(() => {
                   const de = document.documentElement;
@@ -390,12 +403,19 @@ def check_ui_in_chrome(dist_dir: Path):
                         {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False},
                     )
                     time.sleep(0.2)
-                    for idx, name in ((0, "live"), (1, "moderation"), (2, "settings"), (3, "wizard")):
+                    for idx, name in ((0, "live"), (1, "moderation"), (2, "settings")):
                         cdp.eval(f"document.querySelectorAll('header nav button')[{idx}]?.click()")
                         time.sleep(0.2)
                         res = cdp.eval(check_js)
                         assert not res["scrollY"] and not res["scrollX"], f"{w}x{h} [{name}] page overflow: {res}"
                         assert not res["clipped"], f"{w}x{h} [{name}] clipped containers: {res['clipped']}"
+                    open_wizard_from_settings("Мастер настройки")
+                    time.sleep(0.2)
+                    res = cdp.eval(check_js)
+                    assert not res["scrollY"] and not res["scrollX"], f"{w}x{h} [wizard] page overflow: {res}"
+                    assert not res["clipped"], f"{w}x{h} [wizard] clipped containers: {res['clipped']}"
+                    cdp.eval("document.querySelectorAll('header nav button')[0]?.click()")
+                    time.sleep(0.15)
 
                 # Open Event Log modal from Settings
                 cdp.eval("document.querySelectorAll('header nav button')[2]?.click()")
@@ -407,14 +427,17 @@ def check_ui_in_chrome(dist_dir: Path):
                 cdp.eval(
                     f"{journal_button}.click()"
                 )
-                wait_for_ui("Boolean(document.querySelector('[role=\"dialog\"]'))", "Journal modal failed to open")
+                wait_for_ui(
+                    "Boolean(document.querySelector('[role=\"dialog\"][aria-modal=\"true\"]'))",
+                    "Journal modal failed to open",
+                )
 
                 cdp.eval("""(() => {
                     Object.defineProperty(navigator, 'clipboard', {
                         configurable: true,
                         value: {writeText: async () => { throw new Error('Clipboard denied'); }}
                     });
-                    [...document.querySelectorAll('[role="dialog"] button')]
+                    [...document.querySelectorAll('[role="dialog"][aria-modal="true"] button')]
                         .find(button => button.textContent.includes('Копировать')).click();
                 })()""")
                 assert cdp.eval(
@@ -426,7 +449,14 @@ def check_ui_in_chrome(dist_dir: Path):
                 cdp.eval("delete navigator.clipboard")
 
                 cdp.eval("""(() => {
-                    document.querySelector('[role="dialog"] button').click();
+                    [...document.querySelectorAll('[role="dialog"][aria-modal="true"] button')]
+                        .find(button => button.textContent.includes('Закрыть')).click();
+                })()""")
+                wait_for_ui(
+                    "!document.querySelector('[role=\"dialog\"][aria-modal=\"true\"]')",
+                    "Journal modal failed to close",
+                )
+                cdp.eval("""(() => {
                     [...document.querySelectorAll('main button')].find(
                         button => button.textContent.includes('Остановить')
                     ).click();
@@ -461,15 +491,17 @@ def check_ui_in_chrome(dist_dir: Path):
                 for w, h in ((1280, 840), (1020, 700)):
                     cdp.call("Emulation.setDeviceMetricsOverride",
                              {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
-                    for idx, heading in ((2, "TrackBridge Settings"), (3, "Setup Wizard")):
-                        cdp.eval(f"document.querySelectorAll('header nav button')[{idx}].click()")
-                        time.sleep(0.15)
-                        res = cdp.eval(check_js)
-                        assert not res["scrollY"] and not res["scrollX"] and not res["clipped"], (w, heading, res)
-                        if idx == 3:
-                            assert cdp.eval(
-                                "document.querySelector('main').innerText.includes('Installation and first run')"
-                            ), "The wizard is missing the installation link"
+                    cdp.eval("document.querySelectorAll('header nav button')[2].click()")
+                    time.sleep(0.15)
+                    res = cdp.eval(check_js)
+                    assert not res["scrollY"] and not res["scrollX"] and not res["clipped"], (w, "TrackBridge Settings", res)
+                    open_wizard_from_settings("Setup Wizard")
+                    time.sleep(0.15)
+                    res = cdp.eval(check_js)
+                    assert not res["scrollY"] and not res["scrollX"] and not res["clipped"], (w, "Setup Wizard", res)
+                    assert cdp.eval(
+                        "document.querySelector('main').innerText.includes('Installation and first run')"
+                    ), "The wizard is missing the installation link"
 
                 errors = [
                     e

@@ -25,6 +25,10 @@ const FILES: [&str; 7] = [
     "THIRD-PARTY-NOTICES.txt",
     "CHANGELOG.md",
 ];
+const MAX_MANIFEST_BYTES: u64 = 8192;
+const MAX_SIG_BYTES: u64 = 2048;
+const MAX_ARCHIVE_BYTES: u64 = 48 << 20;
+const MAX_ENTRY_BYTES: u64 = 40 << 20;
 static VERSION_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new(r"^v?(\d+)\.(\d+)(?:\.(\d+)(?:\.(\d+))?)?(?:-beta\.(\d+))?$").unwrap()
 });
@@ -69,7 +73,7 @@ fn checked(stage: &Path) -> Result<(String, Vec<u8>)> {
     let manifest = fs::read(stage.join("manifest.json"))?;
     let sig = fs::read_to_string(stage.join("manifest.sig"))?;
     ensure!(
-        manifest.len() <= 8192 && sig.len() <= 2048,
+        manifest.len() as u64 <= MAX_MANIFEST_BYTES && sig.len() as u64 <= MAX_SIG_BYTES,
         "Invalid manifest"
     );
     let key = RsaPublicKey::new(
@@ -83,14 +87,16 @@ fn checked(stage: &Path) -> Result<(String, Vec<u8>)> {
     )?;
     let m: Value = serde_json::from_slice(&manifest)?;
     let v = s(&m, "version");
+    let current = version(CURRENT).context("Invalid current version")?;
     ensure!(
-        version(v).context("Invalid version")? > version(CURRENT).unwrap()
+        version(v).context("Invalid version")? > current
             && m["archive"] == format!("TrackBridge-{v}-win.zip"),
         "Invalid update version"
     );
     let zip = fs::read(stage.join("update.zip"))?;
     ensure!(
-        zip.len() <= 30 << 20 && format!("{:x}", Sha256::digest(&zip)) == s(&m, "sha256"),
+        zip.len() as u64 <= MAX_ARCHIVE_BYTES
+            && format!("{:x}", Sha256::digest(&zip)) == s(&m, "sha256"),
         "SHA-256 mismatch"
     );
     Ok((v.into(), zip))
@@ -133,7 +139,8 @@ fn inspect(exe: &Path, ver: &str) -> Result<()> {
             f.dwFileVersionLS >> 16,
             f.dwFileVersionLS & 65535,
         ];
-        ensure!(parts == version(ver).unwrap().0, "EXE version mismatch");
+        let expected = version(ver).context("Invalid version")?.0;
+        ensure!(parts == expected, "EXE version mismatch");
         let (p, n) = query("\\VarFileInfo\\Translation")?;
         ensure!(n >= 4, "Invalid translation");
         let t = p as *const u16;
@@ -166,12 +173,12 @@ fn extract(stage: &Path) -> Result<()> {
     fs::create_dir_all(&d)?;
     for name in FILES {
         let entry = zip.by_name(name)?;
-        ensure!(entry.size() <= 40 << 20, "Update entry too large");
+        ensure!(entry.size() <= MAX_ENTRY_BYTES, "Update entry too large");
         let path = d.join(name);
         plain(&path)?;
         let mut bytes = Vec::new();
-        entry.take((40 << 20) + 1).read_to_end(&mut bytes)?;
-        ensure!(bytes.len() <= 40 << 20, "Entry too large");
+        entry.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut bytes)?;
+        ensure!(bytes.len() as u64 <= MAX_ENTRY_BYTES, "Entry too large");
         fs::write(path, bytes)?
     }
     inspect(&d.join(FILES[0]), &v)
@@ -181,13 +188,14 @@ pub fn prepare(root: &Path) -> Result<Option<PathBuf>> {
         "https://api.github.com/repos/Rub1nchik702/TrackBridge/releases?per_page=30",
         4 << 20,
     )?)?;
+    let current = version(CURRENT).context("Invalid current version")?;
     let best = releases
         .as_array()
         .context("Invalid releases")?
         .iter()
         .filter(|r| r["draft"] != true && s(r, "tag_name").starts_with('v'))
         .filter_map(|r| Some((version(s(r, "tag_name"))?, r)))
-        .filter(|(v, _)| *v > version(CURRENT).unwrap())
+        .filter(|(v, _)| *v > current)
         .max_by_key(|(v, _)| *v);
     let Some((_, r)) = best else { return Ok(None) };
     let tag = s(r, "tag_name");
@@ -207,18 +215,18 @@ pub fn prepare(root: &Path) -> Result<Option<PathBuf>> {
     let a = asset(&name)?;
     let manifest = get(
         s(asset("TrackBridge-update.json")?, "browser_download_url"),
-        8192,
+        MAX_MANIFEST_BYTES,
     )?;
     let signature = get(
         s(asset("TrackBridge-update.sig")?, "browser_download_url"),
-        2048,
+        MAX_SIG_BYTES,
     )?;
     let m: Value = serde_json::from_slice(&manifest)?;
     ensure!(
         m["version"] == tag[1..] && s(a, "digest") == format!("sha256:{}", s(&m, "sha256")),
         "Asset digest/version mismatch"
     );
-    let bytes = get(s(a, "browser_download_url"), 48 << 20)?;
+    let bytes = get(s(a, "browser_download_url"), MAX_ARCHIVE_BYTES)?;
     let updates = root.join(".updates");
     plain(&updates)?;
     fs::create_dir_all(&updates)?;
@@ -269,18 +277,15 @@ pub fn cleanup(root: &Path) {
 
 pub fn apply(pid: u32, stage: &Path, target: &Path) -> Result<()> {
     use windows_sys::Win32::{Foundation::*, System::Threading::*};
+    let target_dir = target.parent().context("Invalid target path")?;
+    let stage_parent = stage.parent().context("Invalid stage path")?;
     ensure!(
-        stage.parent() == target.parent().map(|p| p.join(".updates")).as_deref()
+        stage_parent == target_dir.join(".updates")
             && std::env::current_exe()?.canonicalize()?
                 == stage.join("UpdateRunner.exe").canonicalize()?,
         "Invalid stage"
     );
-    for d in [
-        target.parent().unwrap(),
-        stage.parent().unwrap(),
-        stage,
-        target,
-    ] {
+    for d in [target_dir, stage_parent, stage, target] {
         plain(d)?
     }
     unsafe {

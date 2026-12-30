@@ -60,11 +60,7 @@ impl Queue {
     }
 
     pub fn snapshot(p: &Profile, player: &Player) -> Self {
-        Self::from_orders(
-            p.v["orders"].as_array().unwrap(),
-            s(&p.v, "broadcaster"),
-            player,
-        )
+        Self::from_orders(p.orders(), s(&p.v, "broadcaster"), player)
     }
 
     fn summary(&self, en: bool, intake: Intake) -> String {
@@ -109,9 +105,8 @@ impl Queue {
             }
             wait += duration(order);
         }
-        let orders = p.v["orders"].as_array().unwrap();
         let mut pending = false;
-        for order in orders {
+        for order in p.orders() {
             if s(order, "broadcaster") != channel || !mine(order) {
                 continue;
             }

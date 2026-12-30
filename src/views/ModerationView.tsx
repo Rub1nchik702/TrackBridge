@@ -274,13 +274,7 @@ export const ModerationView: React.FC = () => {
           <div className="flex items-center justify-between border-b border-veil pb-2.5">
             <h2 className="text-[13.5px] font-semibold text-ink">{t.moderation.coreCard}</h2>
             <span className="text-[11.5px] font-medium text-ink-muted">
-              {lang === 'en'
-                ? locked
-                  ? 'Locked'
-                  : 'Editable'
-                : locked
-                  ? 'Заблокировано'
-                  : 'Доступно'}
+              {locked ? t.moderation.lockedBadge : t.moderation.editableBadge}
             </span>
           </div>
 
@@ -346,16 +340,15 @@ export const ModerationView: React.FC = () => {
                 htmlFor="tb-queue-limit-minutes"
                 className="block text-[13px] font-medium text-ink"
               >
-                {lang === 'en' ? 'Soft queue duration limit' : 'Мягкий лимит очереди'}
+                {t.moderation.queueLimit}
               </label>
               <div className="mt-0.5 text-[11.5px] text-ink-muted">
                 {draft.queueLimitMinutes > 0
-                  ? lang === 'en'
-                    ? `Requests reopen at ${formatReopenMinutes(draft.queueLimitMinutes, lang)} min. Set 0 to disable.`
-                    : `Приём возобновится на ${formatReopenMinutes(draft.queueLimitMinutes, lang)} мин. Введите 0 для отключения.`
-                  : lang === 'en'
-                    ? 'Off. Set a limit to pause and resume requests automatically.'
-                    : 'Выключен. Задайте лимит, чтобы приём закрывался и открывался автоматически.'}
+                  ? t.moderation.queueLimitReopenHint.replace(
+                      '{minutes}',
+                      formatReopenMinutes(draft.queueLimitMinutes, lang)
+                    )
+                  : t.moderation.queueLimitOffHint}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">

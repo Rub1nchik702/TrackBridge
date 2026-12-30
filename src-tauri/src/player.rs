@@ -139,7 +139,7 @@ impl Player {
             }
             if b(&data, "is_playing")
                 && self.observed.is_empty()
-                && let Some(o) = p.v["orders"].as_array().unwrap().iter().find(|o| {
+                && let Some(o) = p.orders().iter().find(|o| {
                     s(o, "broadcaster") == s(&p.v, "broadcaster")
                         && s(o, "uri") == uri
                         && !b(o, "played")

@@ -1,5 +1,9 @@
 use std::borrow::Cow;
 
+fn is_cyrillic(c: char) -> bool {
+    ('А'..='я').contains(&c) || matches!(c, 'Ё' | 'ё')
+}
+
 /// Older profiles store both translations in the note. Select the language at
 /// display/delivery time so a language change also applies to queued refunds.
 pub fn message<'a>(lang: &str, text: &'a str) -> Cow<'a, str> {
@@ -27,7 +31,7 @@ pub fn message<'a>(lang: &str, text: &'a str) -> Cow<'a, str> {
         .into();
     }
     if let Some((ru, en)) = text.split_once(" / ")
-        && ru.chars().any(|c| ('А'..='я').contains(&c))
+        && ru.chars().any(is_cyrillic)
         && en.is_ascii()
     {
         return Cow::Borrowed(if lang == "en" { en } else { ru });
@@ -59,6 +63,10 @@ pub fn message<'a>(lang: &str, text: &'a str) -> Cow<'a, str> {
         "Stop first" => "Сначала остановите приём заказов",
         "Already running" => "Приём уже запущен",
         "Invalid reward" => "Введите название и стоимость награды",
+        "Invalid viewer limit" => "Некорректный лимит заказов зрителя",
+        "Invalid queue limit" => "Некорректный лимит длительности очереди",
+        "Invalid selection timeout" => "Некорректный таймер выбора трека",
+        "Unknown setting" => "Неизвестный параметр настройки",
         "Missing reward" | "Reward unavailable" => "Награда Twitch недоступна",
         "Order unavailable" => "Этот заказ недоступен для ручного решения",
         "Twitch subscription revoked" => "Twitch отозвал подписку на события",

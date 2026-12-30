@@ -2,7 +2,7 @@
 
 > **Product:** TrackBridge (Windows Desktop, Tauri v2 + React + TypeScript + Tailwind CSS)  
 > **Surface Mode:** `Operate` (2nd-monitor dark-only live broadcast cockpit beside OBS Studio & Twitch Chat)  
-> **Version Target:** v1.15.4 Tauri v2 Redesign  
+> **Version Target:** v1.17.0 Tauri v2 Stage Glass  
 > **Languages:** Russian (RU, primary) & English (EN)
 
 ---
@@ -116,17 +116,17 @@ All component styles consume CSS variables defined in `src/styles/tokens.css` (a
 ### 5.1 Custom 44px Frameless Top Bar (`Titlebar.tsx`)
 - Full-width `44px` 3-column grid (`1fr auto 1fr`), `data-tauri-drag-region` on empty drag space.
 - **Left:** TrackBridge SVG equalizer-bridge mark + `TrackBridge` wordmark + **Compact 4-Dot Status Pill `[ • • • • ]` ONLY** (zero text label inside the pill — strictly the 4 status dots for Twitch, Spotify, Reward, Player). Hovering or clicking opens the smoked-glass **Status Mini-Popover** displaying exact `Readiness` status + actionable hint for each of the 4 services, plus `Проверить плеер` and `Мастер настройки` buttons.
-- **Center:** Unified 4-tab rounded pill nav strip (`Эфир` + gold review badge when `reviewCount > 0`, `Модерация`, `Настройки`, `Мастер настройки`) — zero dividers, no `Журнал` tab. In Demo mode, displays `Эфир` + `Выйти из демо`.
+- **Center:** Unified rounded pill nav strip with a sliding active indicator (`Эфир` + gold review badge when `reviewCount > 0`, `Модерация`, `Настройки`; `Мастер настройки` appears automatically while setup is incomplete or when opened from Settings / the status popover) — zero dividers, no `Журнал` tab. In Demo mode, displays `Эфир` + `Выйти из демо`.
 - **Right:** `DEMO` pill (when active), `RU / EN` language switch, and Windows caption buttons (`minimize`, `toggleMaximize`, `close`).
 
 ### 5.2 Live Desk (`LiveDeskView.tsx` — Single Unified Fluid Column)
 - Centered fluid column (`max-w-[1160px] mx-auto px-5 py-3 flex-1 min-h-0 flex flex-col gap-3`).
-- **Band 1 — Hero Now Playing Stage:** `116×116px` album cover with real Spotify CDN URL (`https://i.scdn.co/...`) and offline SVG fallback, luminance-capped cover aura, track title, artist · album, requester pill, active device chip, 1s locally interpolated progress bar (`mm:ss / mm:ss`), `!skip X / Y` meter + live viewers pill + `Пропустить` / `Сброс`, and primary `• В эфире · Остановить` / `Запустить` toggle pill (+ `Демо` pill when stopped).
+- **Band 1 — Hero Now Playing Stage:** `116×116px` album cover with real Spotify CDN URL (`https://i.scdn.co/...`) and offline SVG fallback, luminance-capped cover aura, track title, artist · album, requester pill, active device chip, smooth Web Animations progress bar (`mm:ss / mm:ss`), `!skip X / Y` meter + live viewers pill + `Пропустить` / `Сброс`, manual Twitch reward intake pause/reopen controls (`Закрыть заказы` / `Открыть заказы` / `Оставить закрытыми`), and primary `• В эфире · Остановить` / `Запустить` toggle pill (+ `Демо` pill when stopped).
 - **Band 2 — Auto-Collapsing 5-Candidate Review Strip:** Renders only when `reviewOrders.length > 0`. Displays requester, original link + copy, live ticking `Автовозврат MM:SS`, `Вернуть баллы` (in-app `ConfirmDialog`), optional `Уже добавлен` (in-app `ConfirmDialog`), toggleable manual Spotify link input, and a 5-column visual Spotify candidate grid with cover art, 2-line title clamp + tooltip, `Explicit` pill, duration, `[1]–[5]` shortcuts, and 1-click emerald `Поставить` button.
-- **Band 3 — Up Next / Queue & History (`flex-1 min-h-0 flex flex-col`):** Compact toolbar (`count · total duration`, `Дубли: блок`, non-clipped search input `Поиск: зритель, трек, артист`, status filter, `Скрыть выбранные`, `Очистить сыгранные`), scrollable internal list with custom dark checkboxes, artwork, stacked title/artist/album, semantic status pills, requester pill, cumulative ETA, and duration.
+- **Band 3 — Up Next / History (`flex-1 min-h-0 flex flex-col`):** Segmented toggle between **«Следом · N»** (with estimated total duration `≈MM:SS` and optional soft limit indicator) and **«История»** (with status filter, row checkboxes, `Скрыть выбранные`, and `Очистить сыгранные`), plus search (`Поиск: зритель, трек, артист`, `/` shortcut). Scrollable internal list displays position/checkbox, artwork, stacked title/artist/album, semantic status pills, requester pill, ETA/timestamp, and duration.
 
 ### 5.3 Zero-Scroll Secondary Views & Overlays
-- **Moderation (`ModerationView.tsx`):** Balanced 2-column zero-scroll grid (left: core toggles, max duration, viewer quota; right: blocked tracks textarea + blocked artists textarea + save bar).
-- **Settings (`SettingsView.tsx`):** Crisp 2-column zero-scroll card grid (left: Connections & Reward + inline Create Reward; right: Chat/Voting/Timeout + Notification Sound) anchored above the bottom **«Диагностика и разработчикам»** plaque (`v1.15.4`, `Проверить обновления`, `Свернуть в трей`, and **«Открыть журнал»**).
-- **Setup Wizard (`SetupWizardView.tsx`):** Centered 4-step zero-scroll card (`Twitch → Spotify → Награда → Плеер`) with copyable Redirect URI, OAuth controls, reward picker/creator, and inline setup error jump-back.
+- **Moderation (`ModerationView.tsx`):** Balanced 2-column zero-scroll grid (left: core toggles, max duration, optional soft queue duration limit with auto-reopen hint, per-viewer quota; right: blocked tracks textarea + blocked artists textarea + save bar).
+- **Settings (`SettingsView.tsx`):** Crisp 2-column zero-scroll card grid (left: Connections, first-run guide, Wizard button & Reward + inline Create Reward; right: Chat/Voting/Timeout + Notification Sound) anchored above the bottom **«Диагностика и разработчикам»** plaque (current version badge, `Проверить обновления`, `Свернуть в трей`, and **«Открыть журнал»**).
+- **Setup Wizard (`SetupWizardView.tsx`):** Centered 4-step zero-scroll card (`Twitch → Spotify → Награда → Плеер`) with copyable Redirect URI, OAuth controls, reward picker/creator, inline setup error jump-back, and a live **First Request** 4-stage tracker on the Player step.
 - **Modals & Toasts:** `EventLogModal` (smoked-glass log viewer with auto-scroll, copy, clear), `DeviceAuthModal` (stream-safe masked Twitch Device Flow code `•••• ••••` with reveal/copy/expiry/cancel), `ConfirmDialog` (dark in-app confirmation replacing OS popups), and `ToastHost` (centered bottom toast stack).

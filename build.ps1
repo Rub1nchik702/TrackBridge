@@ -7,9 +7,11 @@ Set-Location $root
 $extraPaths = @(
     (Join-Path $root '.rust-tools\node\node-v22.24.0-win-x64'),
     (Join-Path $env:USERPROFILE '.cargo\bin'),
-    (Join-Path $root '.rust-tools\llvm-mingw-20261117-ucrt-x86_64\bin'),
-    'C:\Users\alinc\AppData\Local\Programs\Python\Python312'
+    (Join-Path $root '.rust-tools\llvm-mingw-20261117-ucrt-x86_64\bin')
 )
+if ($env:LOCALAPPDATA) {
+    $extraPaths += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312')
+}
 foreach ($p in $extraPaths) {
     if ((Test-Path $p) -and ($env:Path -notlike "*$p*")) {
         $env:Path = "$p;$env:Path"

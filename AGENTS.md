@@ -41,3 +41,20 @@ Prefer targeted file reads over scanning whole directories.
 - Keep `src-tauri/Cargo.lock` and `package-lock.json` consistent when changing dependencies.
 - **Versioning**: Keep `package.json` and `src-tauri/Cargo.toml` versions aligned and follow `VERSIONING.md`.
 - **Git identity**: `Rub1nchik702 <347066126+Rub1nchik702@users.noreply.github.com>`.
+
+## Recent Handoff Context (Post-1.17.0 Hardening)
+Recent quality/hardening pass (verified with `tools/check.ps1` and `tools/smoke.py` — note: release `.exe` in `src-tauri/target/release/` was not rebuilt since no release build was requested):
+
+- **Updater limits & panic safety (`src-tauri/src/update.rs`)**: unified `MAX_MANIFEST_BYTES`, `MAX_SIG_BYTES`, `MAX_ARCHIVE_BYTES` (`48 << 20`), and `MAX_ENTRY_BYTES` (`40 << 20`) to resolve a `48 MiB` (`prepare`) vs `30 MiB` (`checked`) mismatch, and replaced `.unwrap()` calls with `.context(...)`.
+- **Profile safety & active-order cap (`src-tauri/src/profile.rs`, `queue.rs`, `player.rs`, `orders.rs`, `runtime.rs`)**: extracted `MAX_ACTIVE_VIEWER_ORDERS = 3` (shared between enforcement and bilingual quota messages) and added `Profile::orders(&self) -> &[Value]` to remove panicking `.as_array().unwrap()` reads across runtime paths.
+- **Backend error i18n (`src-tauri/src/language.rs`)**: included `Ё`/`ё` in Cyrillic detection (`is_cyrillic`) and added RU translations for settings validation errors (`Invalid viewer limit`, `Invalid queue limit`, `Invalid selection timeout`, `Unknown setting`).
+- **UI localization discipline (`src/lib/i18n.ts`, `src/views/ModerationView.tsx`, `src/views/SetupWizardView.tsx`)**: moved inline v1.17.0 RU/EN strings (soft queue limit, lock/editable badge, `FirstRequest` wizard tracker) into `DICTIONARY`, and documented the 3-active-requests cap in `viewerQuotaHint`. Keep new UI copy in `src/lib/i18n.ts` rather than inline `lang === 'en'` ternaries.
+- **Headless UI smoke test fix (`tools/smoke.py`)**: updated for the v1.17.0 nav where Setup Wizard is hidden once configured (3 top-bar tabs initially; opened from Settings, which reveals the 4th tab) and scoped modal selectors to `[role="dialog"][aria-modal="true"]` so `Titlebar.tsx`'s hidden status popover (`role="dialog"` without `aria-modal`) is not matched instead of `EventLogModal`.
+- **Portable Python lookup (`build.ps1`)**: replaced the hardcoded user-specific Python path with `Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312'` (UTF-8 BOM preserved for `tools/check.ps1`).
+- **Design spec sync (`DESIGN.md`)**: updated outdated `v1.15.4` notes to match `v1.17.0` behavior.
+
+### Deferred Architectural / Dependency Items (Await User Approval)
+- Migrating `Order` / `Prefs` in Rust from raw `serde_json::Value` to typed serde structs.
+- Moving blocking HTTP/OAuth calls off the single-threaded `Engine::run` loop in `src-tauri/src/runtime.rs`.
+- Bundling `Manrope` / `PT Mono` fonts locally, tightening CSP in `src-tauri/tauri.conf.json`, and refreshing legacy `THIRD-PARTY-NOTICES.txt` (still references old `.NET Framework` / `NAudio`).
+- Adding Vitest unit tests for frontend queue/ETA/draft logic.

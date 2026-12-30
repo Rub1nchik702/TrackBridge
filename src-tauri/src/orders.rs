@@ -732,15 +732,7 @@ pub fn recover(a: &Api, p: &mut Profile) -> Result<()> {
             p.accept(e)?;
         }
         let next = s(&v["pagination"], "cursor");
-        if next.is_empty()
-            || p.v["orders"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|o| !finished(o))
-                .count()
-                >= 100
-        {
+        if next.is_empty() || p.orders().iter().filter(|o| !finished(o)).count() >= 100 {
             break;
         }
         if !seen.insert(next.to_string()) {

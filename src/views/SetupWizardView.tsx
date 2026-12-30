@@ -26,7 +26,7 @@ const FirstRequest: React.FC = () => {
     view, lang, t, pendingCount, pushToast, clearSetupError, setActiveTab, setFocusedReviewOrderId,
   } = useApp();
   const [watch, setWatch] = useState<WatchSession | null>(null);
-  const en = lang === 'en';
+  const fr = t.wizard.firstRequest;
   const watching = watch && watch.broadcaster === view.prefs.broadcaster && watch.reward === view.prefs.reward;
   const order = watching ? view.orders.find((item) =>
     item.broadcaster === watch.broadcaster && item.reward === watch.reward &&
@@ -36,10 +36,10 @@ const FirstRequest: React.FC = () => {
   const confirmed = order?.status === 'done';
   const queued = confirmed || order?.status === 'queued' || Boolean(order?.queuedAt);
   const stages = [
-    { label: en ? 'Link received' : 'Ссылка получена', done: Boolean(order) },
-    { label: en ? 'Spotify match' : 'Трек найден', done: queued || Boolean(order?.uri) },
-    { label: en ? 'Queued' : 'В очереди Spotify', done: queued },
-    { label: en ? 'Twitch confirmed' : 'Twitch подтвердил', done: confirmed },
+    { label: fr.stages.received, done: Boolean(order) },
+    { label: fr.stages.matched, done: queued || Boolean(order?.uri) },
+    { label: fr.stages.queued, done: queued },
+    { label: fr.stages.confirmed, done: confirmed },
   ];
 
   const start = async () => {
@@ -64,7 +64,7 @@ const FirstRequest: React.FC = () => {
       return [order.user, order.trackTitle, t.orderStatus[order.status], note].filter(Boolean).join(' · ');
     }
     if (!watching || !view.running) {
-      return en ? 'Follow a real Twitch request here or skip to Live.' : 'Можно проследить за реальным заказом Twitch или сразу перейти в эфир.';
+      return fr.idlePrompt;
     }
     if (!view.connected) return t.live.connecting;
     if (view.intake === 'disabled') return t.live.intakeDisabled;
@@ -72,9 +72,7 @@ const FirstRequest: React.FC = () => {
     if (view.intake === 'limit') return t.live.intakeLimit;
     if (view.intake === 'unknown') return t.live.intakeUnknown;
     const reward = view.rewards.find((item) => item.id === view.prefs.reward)?.title;
-    return en
-      ? `Send a Spotify or YouTube link using the Twitch reward “${reward || t.services.reward}”.`
-      : `Отправьте ссылку Spotify или YouTube через награду Twitch «${reward || t.services.reward}».`;
+    return fr.sendPrompt.replace('{reward}', reward || t.services.reward);
   };
 
   const canStart = !watching || !view.running || confirmed || order?.status === 'canceled';
@@ -83,15 +81,13 @@ const FirstRequest: React.FC = () => {
     <div className="flex flex-col gap-3 border-t border-veil pt-3">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[13px] font-semibold text-ink">{en ? 'First request' : 'Первый заказ'}</h3>
+          <h3 className="text-[13px] font-semibold text-ink">{fr.title}</h3>
           <p aria-live="polite" className="mt-1 break-words text-[12px] text-ink-muted">{message}</p>
         </div>
         {canStart ? (
           <button type="button" disabled={pendingCount > 0} onClick={() => void start()}
             className="tb-btn h-8 shrink-0 px-3 text-[12px]">
-            {view.running
-              ? (en ? 'Watch next request' : 'Отследить следующий заказ')
-              : (en ? 'Start taking requests' : 'Запустить приём заказов')}
+            {view.running ? fr.watchNext : fr.startTaking}
           </button>
         ) : (review || (!order && view.intake !== 'open')) && (
           <button type="button" className="tb-btn h-8 shrink-0 px-3 text-[12px]" onClick={() => {

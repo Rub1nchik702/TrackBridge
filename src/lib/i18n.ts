@@ -92,6 +92,8 @@ export interface Translations {
     save: string;
     discard: string;
     coreCard: string;
+    lockedBadge: string;
+    editableBadge: string;
     listsCard: string;
     blockDuplicates: string;
     blockDuplicatesHint: string;
@@ -99,6 +101,9 @@ export interface Translations {
     blockExplicitHint: string;
     maxTrackMinutes: string;
     maxTrackMinutesHint: string;
+    queueLimit: string;
+    queueLimitOffHint: string;
+    queueLimitReopenHint: string;
     viewerQuota: string;
     viewerQuotaHint: string;
     tracksUnit: string;
@@ -186,6 +191,19 @@ export interface Translations {
     back: string;
     next: string;
     finish: string;
+    firstRequest: {
+      title: string;
+      idlePrompt: string;
+      sendPrompt: string;
+      watchNext: string;
+      startTaking: string;
+      stages: {
+        received: string;
+        matched: string;
+        queued: string;
+        confirmed: string;
+      };
+    };
   };
   modals: {
     journalTitle: string;
@@ -345,6 +363,8 @@ export const DICTIONARY: Record<Language, Translations> = {
       save: 'Сохранить правила',
       discard: 'Отменить',
       coreCard: 'Основные ограничения и лимиты',
+      lockedBadge: 'Заблокировано',
+      editableBadge: 'Доступно',
       listsCard: 'Чёрные списки треков и исполнителей',
       blockDuplicates: 'Блокировать дубликаты',
       blockDuplicatesHint: 'Отклонять трек, если он уже играет или стоит в активной очереди (URI и название/артист).',
@@ -352,8 +372,11 @@ export const DICTIONARY: Record<Language, Translations> = {
       blockExplicitHint: 'Не пропускать треки с пометкой ненормативной лексики Spotify.',
       maxTrackMinutes: 'Макс. длительность трека',
       maxTrackMinutesHint: '0 — без ограничения по длительности (до 1440 мин).',
+      queueLimit: 'Мягкий лимит очереди',
+      queueLimitOffHint: 'Выключен. Задайте лимит, чтобы приём закрывался и открывался автоматически.',
+      queueLimitReopenHint: 'Приём возобновится на {minutes} мин. Введите 0 для отключения.',
       viewerQuota: 'Лимит на одного зрителя',
-      viewerQuotaHint: 'Максимум заказов от одного зрителя за скользящее окно.',
+      viewerQuotaHint: 'Максимум заказов за окно (до 3 активных одновременно).',
       tracksUnit: 'треков за',
       minutesUnit: 'мин',
       blockedTracks: 'Запрещённые треки и слова',
@@ -460,6 +483,19 @@ export const DICTIONARY: Record<Language, Translations> = {
       back: 'Назад',
       next: 'Далее',
       finish: 'Готово · в эфир',
+      firstRequest: {
+        title: 'Первый заказ',
+        idlePrompt: 'Можно проследить за реальным заказом Twitch или сразу перейти в эфир.',
+        sendPrompt: 'Отправьте ссылку Spotify или YouTube через награду Twitch «{reward}».',
+        watchNext: 'Отследить следующий заказ',
+        startTaking: 'Запустить приём заказов',
+        stages: {
+          received: 'Ссылка получена',
+          matched: 'Трек найден',
+          queued: 'В очереди Spotify',
+          confirmed: 'Twitch подтвердил',
+        },
+      },
     },
     modals: {
       journalTitle: 'Журнал событий',
@@ -617,6 +653,8 @@ export const DICTIONARY: Record<Language, Translations> = {
       save: 'Save rules',
       discard: 'Discard',
       coreCard: 'Core Limits & Protections',
+      lockedBadge: 'Locked',
+      editableBadge: 'Editable',
       listsCard: 'Blocked Tracks & Artists',
       blockDuplicates: 'Block duplicate tracks',
       blockDuplicatesHint: 'Reject songs already playing or queued (checked by URI and title/artist).',
@@ -624,8 +662,11 @@ export const DICTIONARY: Record<Language, Translations> = {
       blockExplicitHint: 'Automatically reject Spotify tracks marked as explicit.',
       maxTrackMinutes: 'Max track length',
       maxTrackMinutesHint: '0 = unlimited duration (up to 1440 min).',
+      queueLimit: 'Soft queue duration limit',
+      queueLimitOffHint: 'Off. Set a limit to pause and resume requests automatically.',
+      queueLimitReopenHint: 'Requests reopen at {minutes} min. Set 0 to disable.',
       viewerQuota: 'Per-viewer quota',
-      viewerQuotaHint: 'Maximum tracks per viewer within a rolling window.',
+      viewerQuotaHint: 'Max tracks per window (up to 3 active at once).',
       tracksUnit: 'tracks per',
       minutesUnit: 'min',
       blockedTracks: 'Blocked tracks & keywords',
@@ -732,6 +773,19 @@ export const DICTIONARY: Record<Language, Translations> = {
       back: 'Back',
       next: 'Next',
       finish: 'Finish & go live',
+      firstRequest: {
+        title: 'First request',
+        idlePrompt: 'Follow a real Twitch request here or skip to Live.',
+        sendPrompt: 'Send a Spotify or YouTube link using the Twitch reward “{reward}”.',
+        watchNext: 'Watch next request',
+        startTaking: 'Start taking requests',
+        stages: {
+          received: 'Link received',
+          matched: 'Spotify match',
+          queued: 'Queued',
+          confirmed: 'Twitch confirmed',
+        },
+      },
     },
     modals: {
       journalTitle: 'Event Log',

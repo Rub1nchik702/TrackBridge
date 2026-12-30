@@ -155,6 +155,8 @@ pub(crate) fn same_viewer(order: &Value, user_id: &str, name: &str) -> bool {
     }
 }
 
+pub const MAX_ACTIVE_VIEWER_ORDERS: usize = 3;
+
 struct ViewerQuota {
     limit: usize,
     minutes: i64,
@@ -186,10 +188,14 @@ impl ViewerQuota {
             });
         }
         if self.active_full {
-            text.push_str(if en {
-                " You need to wait for one of your 3 active requests to finish."
+            text.push_str(&if en {
+                format!(
+                    " You need to wait for one of your {MAX_ACTIVE_VIEWER_ORDERS} active requests to finish."
+                )
             } else {
-                " Дождитесь завершения одного из ваших 3 активных заказов."
+                format!(
+                    " Дождитесь завершения одного из ваших {MAX_ACTIVE_VIEWER_ORDERS} активных заказов."
+                )
             });
         } else if self.wait_seconds == 0 {
             text.push_str(if en {
@@ -338,7 +344,7 @@ impl Profile {
         let active_full = orders
             .iter()
             .filter(|o| matches(o) && !finished(o))
-            .nth(2)
+            .nth(MAX_ACTIVE_VIEWER_ORDERS - 1)
             .is_some();
         Ok(ViewerQuota {
             limit,
@@ -376,11 +382,10 @@ impl Profile {
             return Ok(false);
         }
         let receipt = json!(format!("{channel}:{id}"));
-        let orders = self.v["orders"].as_array().unwrap();
+        let orders = self.orders();
         if self.v["recentReceipts"]
             .as_array()
-            .unwrap()
-            .contains(&receipt)
+            .is_some_and(|receipts| receipts.contains(&receipt))
             || orders
                 .iter()
                 .any(|o| s(o, "id") == id && s(o, "broadcaster") == channel)
@@ -447,6 +452,10 @@ impl Profile {
                 && (o["status"] == "reject" || (o["status"] == "canceled" && !finished(o)))
         })
     }
+    pub fn orders(&self) -> &[Value] {
+        self.v["orders"].as_array().map_or(&[], Vec::as_slice)
+    }
+
     pub fn order_index(&self, broadcaster: &str, id: &str) -> Option<usize> {
         self.v["orders"]
             .as_array()?
