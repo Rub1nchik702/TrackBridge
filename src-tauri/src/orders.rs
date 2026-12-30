@@ -90,6 +90,57 @@ pub fn youtube(raw: &str) -> Option<String> {
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))
     .then_some(id)
 }
+
+fn choice_key(order: &Value) -> Option<String> {
+    let channel = s(order, "broadcaster");
+    let video = youtube(s(order, "input"))?;
+    (!channel.is_empty()).then(|| format!("{channel}:{video}"))
+}
+
+pub(crate) fn remember_track_choice(p: &mut Profile, index: usize) {
+    let order = &p.v["orders"][index];
+    // Only the manual picker can resume an order with a choice timestamp.
+    if n(order, "choiceSince") > 0
+        && matches!(s(order, "status"), "queued" | "done")
+        && let Some(key) = choice_key(order)
+        && let Some(uri) = spotify(s(order, "uri"))
+    {
+        p.v["youtubeChoices"][key] = json!(uri);
+    }
+}
+
+fn track_metadata(a: &Api, p: &mut Profile, uri: &str) -> Result<Value> {
+    let track_id = uri.strip_prefix("spotify:track:").context("Invalid URI")?;
+    a.call(p, true, "GET", &format!("tracks/{track_id}"), None)
+}
+
+fn remembered_track(a: &Api, p: &mut Profile, index: usize) -> Result<Option<(String, Value)>> {
+    let Some(key) = choice_key(&p.v["orders"][index]) else {
+        return Ok(None);
+    };
+    let Some(uri) = spotify(s(&p.v["youtubeChoices"], &key)) else {
+        return Ok(None);
+    };
+    // Reuse fresh metadata for moderation. Only definitive unavailability clears a choice.
+    match track_metadata(a, p, &uri) {
+        Ok(track) => {
+            ensure!(
+                track["type"] == "track" && track["uri"].is_string(),
+                "Invalid metadata"
+            );
+            if !unavailable(&track) {
+                return Ok(Some((uri, track)));
+            }
+        }
+        Err(e) if status(&e) == 404 => {}
+        Err(e) => return Err(e),
+    }
+    if let Some(choices) = p.v["youtubeChoices"].as_object_mut() {
+        choices.remove(&key);
+    }
+    Ok(None)
+}
+
 fn collapse_whitespace(raw: &str) -> String {
     raw.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -625,6 +676,10 @@ fn title_forms(raw: &str) -> Vec<String> {
     forms
 }
 
+fn unavailable(t: &Value) -> bool {
+    t["is_playable"] == false || t["restrictions"].as_object().is_some_and(|v| !v.is_empty())
+}
+
 fn collect_matched_candidates(title: &str, author: &str, items: &[Value]) -> Vec<MatchedCandidate> {
     let title_variants: Vec<Vec<String>> = title_with_aliases(title)
         .iter()
@@ -634,8 +689,7 @@ fn collect_matched_candidates(title: &str, author: &str, items: &[Value]) -> Vec
     let channels = channel_names(author);
     let mut matches = Vec::new();
     for t in items {
-        if t["is_playable"] == false || t["restrictions"].as_object().is_some_and(|v| !v.is_empty())
-        {
+        if unavailable(t) {
             continue;
         }
         let Some(uri) = spotify(s(t, "uri")) else {
@@ -734,7 +788,7 @@ fn score_candidate(title: &str, author: &str, t: &Value) -> Option<i32> {
         .max()
 }
 fn score_candidate_single(title: &str, author: &str, t: &Value) -> Option<i32> {
-    if t["is_playable"] == false || t["restrictions"].as_object().is_some_and(|v| !v.is_empty()) {
+    if unavailable(t) {
         return None;
     }
     let raw_name = s(t, "name");
@@ -1069,7 +1123,7 @@ fn track_cover(t: &Value) -> Option<&str> {
         })
 }
 fn candidate_summary(t: &Value) -> Option<Value> {
-    if t["is_playable"] == false || t["restrictions"].as_object().is_some_and(|v| !v.is_empty()) {
+    if unavailable(t) {
         return None;
     }
     let uri = spotify(s(t, "uri"))?;
@@ -1318,10 +1372,12 @@ fn prepare(a: &Api, p: &mut Profile, i: usize, current_item: Option<&Value>) -> 
             s(o, "input").to_owned(),
         )
     };
-    let uri = if existing_uri.is_empty() {
-        resolve(a, p, &raw_input)?
+    let (uri, metadata) = if !existing_uri.is_empty() {
+        (existing_uri, None)
+    } else if let Some((uri, track)) = remembered_track(a, p, i)? {
+        (uri, Some(track))
     } else {
-        existing_uri
+        (resolve(a, p, &raw_input)?, None)
     };
     p.v["orders"][i]["uri"] = json!(uri);
     if b(&p.v, "blockDuplicates")
@@ -1344,9 +1400,8 @@ fn prepare(a: &Api, p: &mut Profile, i: usize, current_item: Option<&Value>) -> 
         || !s(&p.v, "blockedTracks").trim().is_empty()
         || !s(&p.v, "blockedArtists").trim().is_empty();
     let needs_metadata = s(&p.v["orders"][i], "trackTitle").is_empty();
-    if moderation_active || needs_metadata {
-        let track_id = uri.strip_prefix("spotify:track:").context("Invalid URI")?;
-        match a.call(p, true, "GET", &format!("tracks/{track_id}"), None) {
+    if moderation_active || needs_metadata || metadata.is_some() {
+        match metadata.map_or_else(|| track_metadata(a, p, &uri), Ok) {
             Ok(t) => {
                 if moderation_active {
                     ensure!(
@@ -1462,6 +1517,9 @@ pub fn process_with_playing(
                 } else {
                     false
                 };
+                if queued && let Some(index) = p.order_index(&broadcaster, &order_id) {
+                    remember_track_choice(p, index);
+                }
                 p.save()?;
                 progress(p);
                 if queued && b(&p.v, "requestSoundEnabled") {
@@ -2125,6 +2183,36 @@ mod history_audit {
             Ok(seen)
         });
         Ok((api, handle))
+    }
+
+    #[test]
+    fn remembered_choices_are_channel_specific_and_recover_from_unavailable_tracks() -> Result<()> {
+        let mut p = fixture_profile();
+        let mut order = json!({
+            "input":"https://youtube.com/shorts/dQw4w9WgXcQ", "broadcaster":"first",
+            "uri":"spotify:track:3qWjq3rURGmsWEfIpAo6IP", "status":"done"
+        });
+        p.v["orders"] = json!([order]);
+        remember_track_choice(&mut p, 0);
+        assert!(p.v["youtubeChoices"].is_null());
+        order["choiceSince"] = json!(now());
+        order["status"] = json!("canceled");
+        p.v["orders"][0] = order;
+        remember_track_choice(&mut p, 0);
+        assert!(p.v["youtubeChoices"].is_null());
+        p.v["orders"][0]["status"] = json!("queued");
+        remember_track_choice(&mut p, 0);
+        let path = "GET /spotify/tracks/3qWjq3rURGmsWEfIpAo6IP ";
+        let (api, server) = serve_fixture(vec![(path, 429, ""), (path, 404, "")])?;
+        p.v["orders"][0]["broadcaster"] = json!("second");
+        assert!(remembered_track(&api, &mut p, 0)?.is_none());
+        p.v["orders"][0]["broadcaster"] = json!("first");
+        let error = remembered_track(&api, &mut p, 0).unwrap_err();
+        assert_eq!(status(&error), 429);
+        assert!(remembered_track(&api, &mut p, 0)?.is_none());
+        assert_eq!(p.v["youtubeChoices"], json!({}));
+        server.join().unwrap()?;
+        Ok(())
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 # TrackBridge
 
-**Windows · 1.17.1 · by Rub1nchik**
+**Windows · 1.17.1 · by Rub1nchik** · [GNU GPL 3.0](LICENSE.txt)
 
 **English** · [Русский](README.ru.md)
 
@@ -14,7 +14,13 @@ Twitch Channel Points song requests → your Spotify queue. Viewers submit a lin
 
 **[Download Installer (1.17.1)](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-setup.exe)** · **[Download Portable ZIP](https://github.com/Rub1nchik702/TrackBridge/releases/download/v1.17.1/TrackBridge-1.17.1-win.zip)** · **[Setup with screenshots](docs/GUIDE.md#setup)** · [Report a problem](https://github.com/Rub1nchik702/TrackBridge/issues/new/choose)
 
-![TrackBridge 1.17.0 Live Desk with inline 5-candidate Spotify picker](assets/overview-1.17.0-en.png)
+![TrackBridge 1.17.1 Live Desk with Spotify choices for a YouTube request](assets/overview-1.17.1-en.png)
+
+## Choosing a Spotify track for a YouTube request
+
+TrackBridge compares titles, artists, albums and versions across several Spotify searches. If more than one recording matches, choose from up to five suggestions with keys `1`–`5` or paste a Spotify track link.
+
+**Choose once per video.** After Spotify accepts the track, TrackBridge saves the choice locally for your Twitch channel. The next request for that video uses the same track, even from a different viewer or a YouTube Music or short link. Moderation and duplicate protection still apply. If the track becomes unavailable, TrackBridge searches again.
 
 ## What's new in 1.17.1
 
@@ -41,22 +47,22 @@ TrackBridge **1.16.0** is a ground-up interface redesign built on **Tauri v2 + R
 - **New 4-bar emerald app & tray icon:** Redesigned icon baked into Windows Explorer, Taskbar, System Tray, and the NSIS installer.
 - **Compiler & binary verification suite (`tools/check.ps1` + `tools/smoke.py`):** Automated `tsc`, `rustfmt`, `clippy -D warnings`, Rust unit tests, PE32+ / import / icon verification, `--self-test` (60 checks), headless UI layout verification, and release archive integrity checks.
 
-![Service health hover popover](assets/popover-1.17.0-en.png)
+![Service health hover popover](assets/popover-1.17.1-en.png)
 
 | Moderation | Settings & Event Log |
 |---|---|
-| ![Moderation](assets/moderation-1.17.0-en.png) | ![Settings](assets/settings-1.17.0-en.png) |
+| ![Moderation](assets/moderation-1.17.1-en.png) | ![Settings](assets/settings-1.17.1-en.png) |
 
-![Setup wizard](assets/wizard-1.17.0-en.png)
+![Setup wizard](assets/wizard-1.17.1-en.png)
 
 See the [full guide & screenshots](docs/GUIDE.md#screenshots) for step-by-step setup, the Event Log modal, and demo mode.
 
 ## Features
 
 - Spotify links (including `intl-*` locale links) and Spotify matching for YouTube / YouTube Music / Shorts / `/live/` links.
-- Inline 1-click 5-candidate Spotify disambiguation with album art, live auto-refund countdown, and `1`–`5` keyboard shortcuts.
+- The Spotify picker remembers successful manual choices across restarts and history cleanup.
 - Automatic points refunds for rejected requests, Moderation rules, per-viewer quotas, manual reward pause, optional soft queue duration limit, and duplicate track protection (by URI and normalized title + artist).
-- Separate **Up next** and **History** lists with estimated wait times, requester details, search, history filters, and bulk hiding.
+- Use **Mark as played** to move a removed request to **History**. **Select all** selects only the visible rows after filtering.
 - `!song` / `!nowplaying` for the current track; `!skip` / `!voteskip` for chat skip voting; `!queue` and `!position` for rate-limited backlog and wait estimates; optional Twitch chat queue announcements.
 - Custom notification sound: adjustable volume, local MP3/audio import (first 5 seconds converted to WAV), or built-in chime.
 - Bilingual **RU / EN** UI & tray menu, offline Demo mode, system tray minimizing, and Windows reduced-motion support.
@@ -84,7 +90,7 @@ npm ci
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-TrackBridge is free software licensed under the GNU General Public License, version 3 only. Copyright © 2026 Rub1nchik. See the [license](LICENSE.txt) and the [TrackBridge trademark notice](TRADEMARKS.md).
+TrackBridge is free software under the [GNU GPL 3.0](LICENSE.txt), version 3 only (`GPL-3.0-only`). Copyright © 2026 Rub1nchik. See the [TrackBridge trademark notice](TRADEMARKS.md).
 
 TrackBridge controls your Spotify player and grants no music or broadcasting rights. Users must obtain the necessary permissions and follow service terms.
 

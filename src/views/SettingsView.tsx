@@ -611,7 +611,18 @@ export const SettingsView: React.FC = () => {
               {t.settings.guideLink}
             </button>
           </div>
-          <div className="text-[11.5px] text-ink-muted">{t.settings.devSubtitle}</div>
+          <div className="flex items-center gap-2 text-[11.5px] text-ink-muted">
+            <span>© 2026 Rub1nchik</span>
+            <span className="text-ink-subtle">·</span>
+            <button
+              type="button"
+              onClick={() => void tauriApi.openExternalUrl(`${TRACKBRIDGE_REPO_URL}/blob/main/LICENSE.txt`)}
+              className="inline-flex items-center gap-1 underline-offset-2 hover:text-ink hover:underline"
+            >
+              {t.settings.licenseLink}
+              <ExternalLink className="h-3 w-3" />
+            </button>
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">

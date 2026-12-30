@@ -58,7 +58,7 @@ TrackBridge connects Twitch Channel Points song requests directly to your Spotif
 3. Open Spotify on your PC and start playing any track (even paused) so Spotify reports an active player device, then click **Check player**.
 4. Return to **Live Desk** and click **Start**. All 4 top-bar status dots turn emerald green.
 
-![Setup Wizard 1.17.0](../assets/wizard-1.17.0-en.png)
+![Setup Wizard 1.17.1](../assets/wizard-1.17.1-en.png)
 
 ---
 
@@ -66,7 +66,9 @@ TrackBridge connects Twitch Channel Points song requests directly to your Spotif
 
 - **Top-bar 4-dot status pill:** Hover or click the 4 compact dots beside `TrackBridge` to open the live readiness popover (`Twitch`, `Spotify`, `Reward`, `Player`), check your Spotify player, or jump straight into the Setup Wizard.
 - **Now Playing & `!skip` voting:** Displays live Spotify cover art, elapsed/total time, active device, viewer count, and `!skip` / `!voteskip` progress with one-click **Skip** and **Reset**.
-- **Inline 5-candidate YouTube → Spotify picker:** When a viewer sends an ambiguous YouTube link, up to 5 matching Spotify tracks with album art appear directly below Now Playing with a live auto-refund countdown. Click **Queue** (or press keys `1`–`5`) to add the track in one click, or click **Refund points**. When no reviews are pending, this strip collapses automatically.
+- **Spotify picker.** For an ambiguous YouTube request, choose from up to five suggestions. Click **Queue**, press `1`–`5`, or use **Manual link** to paste a Spotify track link. Click **Refund points** to decline the request.
+- **Remembered choices.** Once Spotify queues the track, TrackBridge saves the choice for that video and Twitch channel. Short links, timestamped links and YouTube Music links for the same video share the choice. It survives restarts and history cleanup. If the track becomes unavailable, TrackBridge searches again. Moderation and duplicate checks apply on every request.
+- **Manual playback status.** After removing a track from Spotify, click **Mark as played** in **Up next**. In **History**, **Select all** respects the current search and filter.
 - **Moderation:** Stop reception to edit duplicate protection (matches URI and normalized title + artist), Explicit filter, max track length, per-viewer quotas, and blocked tracks/artists.
 - **Settings & Event Log:** All connection, chat announcement (`!song`, queue confirmations), skip voting, timeout, and notification sound controls live in a single zero-scroll 2-column view. Click **Open event log** in the bottom **Diagnostics & Developers** bar to inspect, copy, or clear live EventSub/Spotify logs (`Esc` closes).
 
@@ -75,19 +77,22 @@ TrackBridge connects Twitch Channel Points song requests directly to your Spotif
 ## Screenshots
 
 ### Live Desk (Now Playing, 5-Candidate Picker & Queue)
-![Live Desk 1.17.0](../assets/overview-1.17.0-en.png)
+![Live Desk 1.17.1](../assets/overview-1.17.1-en.png)
+
+### Request history
+![History and selection of visible requests](../assets/history-1.17.1-en.png)
 
 ### Top-Bar 4-Dot Service Status Popover
-![Service Status Popover 1.17.0](../assets/popover-1.17.0-en.png)
+![Service Status Popover 1.17.1](../assets/popover-1.17.1-en.png)
 
 ### Moderation & Duplicate Protection
-![Moderation 1.17.0](../assets/moderation-1.17.0-en.png)
+![Moderation 1.17.1](../assets/moderation-1.17.1-en.png)
 
 ### Settings & Diagnostics Plaque
-![Settings 1.17.0](../assets/settings-1.17.0-en.png)
+![Settings 1.17.1](../assets/settings-1.17.1-en.png)
 
 ### Event Log Modal (Opened from Settings)
-![Event Log 1.17.0](../assets/journal-1.17.0-en.png)
+![Event Log 1.17.1](../assets/journal-1.17.1-en.png)
 
 ### Setup Wizard
-![Setup Wizard 1.17.0](../assets/wizard-1.17.0-en.png)
+![Setup Wizard 1.17.1](../assets/wizard-1.17.1-en.png)

@@ -618,6 +618,46 @@ impl Api {
 }
 
 #[cfg(test)]
+pub(crate) fn serve_fixture(
+    responses: Vec<(&'static str, u16, &'static str)>,
+) -> Result<(Api, std::thread::JoinHandle<Result<()>>)> {
+    use std::io::{BufRead, BufReader};
+    let listener = TcpListener::bind(("127.0.0.1", 0))?;
+    let api = Api::loopback_fixture(listener.local_addr()?.port());
+    let server = std::thread::spawn(move || -> Result<()> {
+        for (path, code, body) in responses {
+            let (mut stream, _) = listener.accept()?;
+            stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+            let mut reader = BufReader::new(&stream);
+            let mut first = String::new();
+            reader.read_line(&mut first)?;
+            ensure!(first.starts_with(path), "Expected {path}, received {first}");
+            let mut length = 0;
+            loop {
+                let mut header = String::new();
+                ensure!(reader.read_line(&mut header)? > 0);
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = header.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse::<usize>()?;
+                }
+            }
+            reader.read_exact(&mut vec![0; length])?;
+            write!(
+                stream,
+                "HTTP/1.1 {code} Response\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )?;
+        }
+        Ok(())
+    });
+    Ok((api, server))
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};

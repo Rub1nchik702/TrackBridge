@@ -74,6 +74,7 @@ export interface Translations {
     manualSubmit: string;
     manualSample: string;
     pickTitle: string;
+    rememberChoiceHint: string;
     autoRefund: string;
     timerOff: string;
     timerExpired: string;
@@ -166,7 +167,7 @@ export interface Translations {
     defaultSound: string;
     builtinSoundActive: string;
     devTitle: string;
-    devSubtitle: string;
+    licenseLink: string;
     checkUpdates: string;
     checkingUpdates: string;
     installUpdate: string;
@@ -337,6 +338,7 @@ export const DICTIONARY: Record<Language, Translations> = {
       manualSubmit: 'Поставить',
       manualSample: 'Тестовая ссылка',
       pickTitle: 'Выберите версию в Spotify',
+      rememberChoiceHint: 'Запомним выбор для этого видео',
       autoRefund: 'Автовозврат',
       timerOff: 'Таймер выкл.',
       timerExpired: 'Время истекло',
@@ -440,7 +442,7 @@ export const DICTIONARY: Record<Language, Translations> = {
       defaultSound: 'Стандартный',
       builtinSoundActive: 'Встроенный сигнал',
       devTitle: 'Диагностика и разработчикам',
-      devSubtitle: 'Локальный журнал событий EventSub/Spotify, обновления и сворачивание в трей.',
+      licenseLink: 'Лицензия GNU GPL 3.0 (GPL-3.0-only)',
       checkUpdates: 'Проверить обновления',
       checkingUpdates: 'Проверка…',
       installUpdate: 'Установить обновление',
@@ -630,6 +632,7 @@ export const DICTIONARY: Record<Language, Translations> = {
       manualSubmit: 'Queue',
       manualSample: 'Sample link',
       pickTitle: 'Pick the Spotify match',
+      rememberChoiceHint: 'Your choice will be saved for this video',
       autoRefund: 'Auto-refund',
       timerOff: 'Timer off',
       timerExpired: 'Expired',
@@ -733,7 +736,7 @@ export const DICTIONARY: Record<Language, Translations> = {
       defaultSound: 'Default',
       builtinSoundActive: 'Built-in chime',
       devTitle: 'Diagnostics & Developers',
-      devSubtitle: 'Local EventSub & Spotify event log, signed updates, and system tray.',
+      licenseLink: 'GNU GPL 3.0 license (GPL-3.0-only)',
       checkUpdates: 'Check updates',
       checkingUpdates: 'Checking…',
       installUpdate: 'Install update',

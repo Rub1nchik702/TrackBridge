@@ -272,6 +272,15 @@ impl Profile {
         }
         v["recentReceipts"] = json!(receipts);
         let mut p = Self { dir, v };
+        if !p.v["youtubeChoices"].is_object() {
+            // Import successful manual picks once, before older history is trimmed.
+            p.v["youtubeChoices"] = json!({});
+            let mut indices: Vec<_> = (0..p.orders().len()).collect();
+            indices.sort_by_key(|&i| n(&p.orders()[i], "queuedAt"));
+            for index in indices {
+                crate::orders::remember_track_choice(&mut p, index);
+            }
+        }
         p.save()?;
         Ok(p)
     }
@@ -497,6 +506,35 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_profiles_import_the_latest_successful_choice_only_once() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("tb-import-{:x}", rand::random::<u128>()));
+        std::fs::create_dir_all(&dir)?;
+        let mut legacy = defaults();
+        let pick = |queued_at: i64, uri: &str| {
+            json!({
+                "id": queued_at.to_string(), "broadcaster":"owner", "status":"done",
+                "choiceSince": 1, "queuedAt": queued_at, "uri": uri,
+                "input":"https://youtu.be/dQw4w9WgXcQ"
+            })
+        };
+        let latest = "spotify:track:3qWjq3rURGmsWEfIpAo6IP";
+        legacy["orders"] = json!([
+            pick(20, latest),
+            pick(10, "spotify:track:4uLU6hMCjMI75M1A2tKUQC")
+        ]);
+        let path = dir.join("settings.bin");
+        atomic(&path, &dpapi(&serde_json::to_vec(&legacy)?, true)?)?;
+        let mut p = Profile::open(dir.clone())?;
+        assert_eq!(p.v["youtubeChoices"]["owner:dQw4w9WgXcQ"], latest);
+        p.v["youtubeChoices"] = json!({});
+        p.save()?;
+        assert_eq!(Profile::open(dir.clone())?.v["youtubeChoices"], json!({}));
+        std::fs::remove_file(path)?;
+        std::fs::remove_dir(dir)?;
+        Ok(())
+    }
 
     #[test]
     fn viewer_quota_survives_rename_restart_and_history_cleanup() -> Result<()> {

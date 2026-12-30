@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Remember successful manual YouTube matches per Twitch channel and reuse them after restarts, subject to availability, moderation and duplicate checks.
+- Rank Spotify results across multiple queries, distinguish recordings and support alternate titles for the NieR soundtrack.
+- Match playback by Spotify URI first, allow manual completion of requests, and select all visible history rows.
+- Link to the GNU GPL 3.0 license from Settings.
+
 ## 1.17.1
 
 - Show the failed API request and the service's response in the event log, including Spotify queue errors.

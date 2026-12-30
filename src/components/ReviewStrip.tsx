@@ -227,11 +227,16 @@ export const ReviewStrip: React.FC = () => {
             )}
           </div>
 
-          <div
-            className="truncate text-[14px] font-semibold text-ink"
-            title={activeOrder.trackTitle || activeOrder.input}
-          >
-            {activeOrder.trackTitle || activeOrder.input}
+          <div className="flex items-baseline gap-3">
+            <span
+              className="truncate text-[14px] font-semibold text-ink"
+              title={activeOrder.trackTitle || activeOrder.input}
+            >
+              {activeOrder.trackTitle || activeOrder.input}
+            </span>
+            {isNeedsTrack && !view.demo && (
+              <span className="shrink-0 text-[11.5px] text-ink-muted">{t.live.rememberChoiceHint}</span>
+            )}
           </div>
         </div>
 

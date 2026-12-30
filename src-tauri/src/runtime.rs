@@ -283,6 +283,7 @@ impl Engine {
         if let Some(obj) = prefs.as_object_mut() {
             for k in [
                 "orders",
+                "youtubeChoices",
                 "recentReceipts",
                 "quotaArchive",
                 "limitPause",
@@ -817,6 +818,9 @@ impl Engine {
                         json!(chrono::Utc::now().timestamp_millis());
                 }
                 self.p.v["orders"][i]["status"] = json!(if added { "done" } else { "canceled" });
+                if added {
+                    orders::remember_track_choice(&mut self.p, i);
+                }
                 self.p.save()?
             }
             Cmd::Import(path) => sound::import(&mut self.p, &path)?,
@@ -1211,6 +1215,76 @@ mod tests {
         assert_eq!(engine.view().readiness.spotify, CheckState::Retry);
         assert_eq!(engine.view().readiness.player, CheckState::Unchecked);
         assert!(engine.view().device.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn manual_youtube_choice_survives_restart_and_history_cleanup() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("tb-choice-{:x}", rand::random::<u128>()));
+        let mut p = Profile::open(dir.clone())?;
+        p.v["broadcaster"] = json!("owner");
+        p.v["reward"] = json!("music");
+        p.v["requestSoundEnabled"] = json!(false);
+        for service in ["twitch", "spotify"] {
+            p.v[service] = json!({"access_token":"fixture","expires":now()+3600});
+        }
+        let event = |id: &str, input: &str| json!({"id":id,"user_name":id,"reward":{"id":"music"},"user_input":input});
+        assert!(p.accept(&event("one", "https://youtu.be/dQw4w9WgXcQ?t=5"))?);
+        p.v["orders"][0]["status"] = json!("needs_track");
+        p.v["orders"][0]["choiceSince"] = json!(now());
+        let (tx, _rx) = mpsc::channel();
+        let mut engine = Engine::new(p, tx);
+        engine.command(Cmd::ChooseTrack(
+            "one".into(),
+            "https://open.spotify.com/track/3qWjq3rURGmsWEfIpAo6IP?si=abc".into(),
+        ))?;
+        assert_eq!(engine.p.v["youtubeChoices"], json!({}));
+        let metadata = (
+            "GET /spotify/tracks/3qWjq3rURGmsWEfIpAo6IP ",
+            200,
+            r#"{"type":"track","uri":"spotify:track:3qWjq3rURGmsWEfIpAo6IP","name":"Fixture","duration_ms":90000,"artists":[{"name":"Artist"}]}"#,
+        );
+        let add = (
+            "POST /spotify/me/player/queue?uri=spotify%3Atrack%3A3qWjq3rURGmsWEfIpAo6IP ",
+            204,
+            "",
+        );
+        let mark = (
+            "PATCH /twitch/channel_points/custom_rewards/redemptions?",
+            200,
+            "",
+        );
+        let (api, server) = serve_fixture(vec![
+            metadata, add, mark, metadata, add, mark, metadata, mark, metadata, mark,
+        ])?;
+        engine.a = api;
+        engine.process_due(0)?;
+        assert_eq!(engine.p.v["orders"][0]["status"], "done");
+        assert!(engine.view().prefs.get("youtubeChoices").is_none());
+        engine.p.v["orders"] = json!([]);
+        engine.p.save()?;
+        engine.p = Profile::open(dir.clone())?;
+        let repeat = "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=example";
+        assert!(engine.p.accept(&event("two", repeat))?);
+        engine.process_due(0)?;
+        assert_eq!(engine.p.v["orders"][0]["status"], "done");
+        assert_eq!(
+            engine.p.v["orders"][0]["uri"],
+            "spotify:track:3qWjq3rURGmsWEfIpAo6IP"
+        );
+        assert!(engine.p.accept(&event("three", repeat))?);
+        engine.process_due(1)?;
+        assert_eq!(engine.p.v["orders"][1]["status"], "canceled");
+        assert!(s(&engine.p.v["orders"][1], "note").contains("already queued"));
+        engine.p.v["orders"][0]["played"] = json!(true);
+        engine.p.v["blockedArtists"] = json!("Artist");
+        assert!(engine.p.accept(&event("four", repeat))?);
+        engine.process_due(2)?;
+        assert_eq!(engine.p.v["orders"][2]["status"], "canceled");
+        assert!(s(&engine.p.v["orders"][2], "note").contains("Blocked artist"));
+        server.join().unwrap()?;
+        std::fs::remove_file(dir.join("settings.bin"))?;
+        std::fs::remove_dir(dir)?;
         Ok(())
     }
 

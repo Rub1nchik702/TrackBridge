@@ -89,37 +89,6 @@ mod tests {
         server.join().unwrap()
     }
 
-    fn serve_spotify(
-        responses: Vec<(&'static str, u16, &'static str)>,
-    ) -> Result<(Api, std::thread::JoinHandle<Result<()>>)> {
-        let listener = TcpListener::bind(("127.0.0.1", 0))?;
-        let api = Api::loopback_fixture(listener.local_addr()?.port());
-        let server = std::thread::spawn(move || -> Result<()> {
-            for (path, code, body) in responses {
-                let (mut stream, _) = listener.accept()?;
-                stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-                let mut reader = BufReader::new(&stream);
-                let mut first = String::new();
-                reader.read_line(&mut first)?;
-                ensure!(first.starts_with(path), "Expected {path}, received {first}");
-                loop {
-                    let mut header = String::new();
-                    ensure!(reader.read_line(&mut header)? > 0);
-                    if header == "\r\n" {
-                        break;
-                    }
-                }
-                write!(
-                    stream,
-                    "HTTP/1.1 {code} Response\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )?;
-            }
-            Ok(())
-        });
-        Ok((api, server))
-    }
-
     #[test]
     fn playback_completion_requires_confirmed_playback_and_allows_manual_mark_played() -> Result<()>
     {
@@ -165,7 +134,7 @@ mod tests {
         let confirmed_playing = r#"{"is_playing":true,"progress_ms":15000,"item":{"uri":"spotify:track:1111111111111111111111","type":"track","name":"Played Track","artists":[{"name":"Confirmed Artist"}]}}"#;
         let restarted_playing = r#"{"is_playing":true,"progress_ms":10000,"item":{"uri":"spotify:track:3333333333333333333333","type":"track","name":"Restarted Track","artists":[{"name":"Later Artist"}]}}"#;
         let restarted_again = r#"{"is_playing":true,"progress_ms":1000,"item":{"uri":"spotify:track:3333333333333333333333","type":"track","name":"Restarted Track","artists":[{"name":"Later Artist"}]}}"#;
-        let (api, server) = serve_spotify(vec![
+        let (api, server) = serve_fixture(vec![
             ("GET /spotify/me/player ", 200, unrelated_a),
             ("GET /spotify/me/player ", 200, unrelated_b),
             ("GET /spotify/me/player ", 200, confirmed_playing),
@@ -266,7 +235,7 @@ mod tests {
 
         let exact_playing = r#"{"is_playing":true,"progress_ms":5000,"item":{"uri":"spotify:track:2222222222222222222222","type":"track","name":"Same Song","artists":[{"name":"Same Artist"}]}}"#;
         let linked_playing = r#"{"is_playing":true,"progress_ms":5000,"item":{"uri":"spotify:track:9999999999999999999999","linked_from":{"uri":"spotify:track:3333333333333333333333"},"type":"track","name":"Same Song","artists":[{"name":"Same Artist"}]}}"#;
-        let (api, server) = serve_spotify(vec![
+        let (api, server) = serve_fixture(vec![
             ("GET /spotify/me/player ", 200, exact_playing),
             ("GET /spotify/me/player ", 200, linked_playing),
             ("GET /spotify/me/player ", 204, ""),
@@ -344,7 +313,7 @@ mod tests {
 
         let ambiguous_playing = r#"{"is_playing":true,"progress_ms":10000,"item":{"uri":"spotify:track:9999999999999999999999","type":"track","name":"Ахегао","artists":[{"name":"Мэйби Бэйби"}]}}"#;
         let unique_playing = r#"{"is_playing":true,"progress_ms":10000,"item":{"uri":"spotify:track:8888888888888888888888","type":"track","name":"Unique Song","artists":[{"name":"Unique Artist"}]}}"#;
-        let (api, server) = serve_spotify(vec![
+        let (api, server) = serve_fixture(vec![
             ("GET /spotify/me/player ", 200, ambiguous_playing),
             ("GET /spotify/me/player ", 200, unique_playing),
             ("GET /spotify/me/player ", 204, ""),
