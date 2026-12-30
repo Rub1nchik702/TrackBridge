@@ -1,14 +1,87 @@
-TrackBridge — third-party notices
+TrackBridge 1.17.0 — third-party notices
 
-TrackBridge uses Microsoft .NET Framework and Windows components supplied by their respective owners. Spotify, Twitch and YouTube names and materials belong to their rights holders.
+This file lists the direct dependencies resolved in package-lock.json and
+src-tauri/Cargo.lock, along with platform components, fonts and installer tooling.
+See the linked upstream projects for license texts and copyright notices.
 
-NAudio.Core and NAudio.Wasapi 2.2.1 (Mark Heath) are embedded for local audio conversion. Source: https://github.com/naudio/NAudio/tree/v2.2.1
+Frontend runtime packages
 
-Copyright 2020 Mark Heath
+- @tauri-apps/api 2.13.0 — Apache-2.0 OR MIT
+  https://github.com/tauri-apps/tauri
+- @tauri-apps/plugin-dialog 2.9.0 — MIT OR Apache-2.0
+  https://github.com/tauri-apps/plugins-workspace
+- react 18.3.1 and react-dom 18.3.1 — MIT
+  https://github.com/facebook/react/blob/v18.3.1/LICENSE
+- lucide-react 0.469.0 — ISC, with Feather-derived icons under MIT
+  https://www.npmjs.com/package/lucide-react/v/0.469.0
+  https://lucide.dev/license
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+Rust runtime crates
 
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+The following crates are available under MIT OR Apache-2.0.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+- anyhow 1.0.105 — https://github.com/dtolnay/anyhow
+- base64 0.22.1 — https://github.com/marshallpierce/rust-base64
+- chrono 0.4.46 — https://github.com/chronotope/chrono
+- native-tls 0.2.18 — https://github.com/rust-native-tls/rust-native-tls
+- rand 0.8.8 — https://github.com/rust-random/rand
+- regex 1.13.2 — https://github.com/rust-lang/regex
+- rsa 0.9.10 — https://github.com/RustCrypto/RSA
+- serde 1.0.230 — https://github.com/serde-rs/serde
+- serde_json 1.0.157 — https://github.com/serde-rs/json
+- sha2 0.10.9 — https://github.com/RustCrypto/hashes
+- tauri 2.13.1 — https://github.com/tauri-apps/tauri
+- tauri-plugin-clipboard-manager 2.5.0 and tauri-plugin-dialog 2.9.0
+  https://github.com/tauri-apps/plugins-workspace
+- tungstenite 0.24.0 — https://github.com/snapview/tungstenite-rs
+- ureq 2.12.1 — https://github.com/algesten/ureq
+- url 2.5.9 — https://github.com/servo/rust-url
+- windows 0.58.0 and windows-sys 0.59.0 — https://github.com/microsoft/windows-rs
 
+Other Rust runtime licenses
+
+- unicode-normalization 0.1.26 — (MIT OR Apache-2.0) AND Unicode-3.0
+  https://github.com/unicode-rs/unicode-normalization
+  https://www.unicode.org/license.txt
+- zip 2.6.1 — MIT
+  https://github.com/zip-rs/zip2
+
+Build and installer tooling
+
+- @tauri-apps/cli 2.13.1 and tauri-build 2.8.1 — Apache-2.0 OR MIT
+  https://github.com/tauri-apps/tauri
+- @types/react 18.3.33 and @types/react-dom 18.3.7 — MIT
+  https://github.com/DefinitelyTyped/DefinitelyTyped
+- @vitejs/plugin-react 4.7.0 — MIT
+  https://github.com/vitejs/vite-plugin-react
+- autoprefixer 10.7.1 — MIT
+  https://github.com/postcss/autoprefixer
+- postcss 8.5.35 — MIT
+  https://github.com/postcss/postcss
+- tailwindcss 3.4.19 — MIT
+  https://github.com/tailwindlabs/tailwindcss
+- typescript 5.9.3 — Apache-2.0
+  https://github.com/microsoft/TypeScript
+- vite 6.4.6 — MIT
+  https://github.com/vitejs/vite
+- NSIS is used to produce the Windows installer. NSIS uses the zlib/libpng
+  license for its core and separate terms for some components.
+  https://nsis.sourceforge.io/License
+
+Windows components and fonts
+
+- Microsoft WebView2Loader.dll 1.0.3800.47 is shipped with TrackBridge and
+  locates the Microsoft Edge WebView2 Runtime. See Microsoft's SDK and runtime
+  license terms for the loader and the runtime, respectively.
+  https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47
+  https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+- Windows provides system APIs, including Media Foundation for local audio
+  conversion.
+- Manrope and PT Mono are loaded from Google Fonts. Both use the SIL Open
+  Font License 1.1. The upstream files identify their copyright holders and
+  include the license terms.
+  https://github.com/google/fonts/blob/main/ofl/manrope/OFL.txt
+  https://github.com/google/fonts/blob/main/ofl/ptmono/OFL.txt
+
+Spotify, Twitch and YouTube names and materials belong to their respective
+rights holders.

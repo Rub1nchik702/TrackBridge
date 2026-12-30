@@ -31,7 +31,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "resources": ["WebView2Loader.dll"],
+    "resources": {
+      "WebView2Loader.dll": "WebView2Loader.dll",
+      "../LICENSE.txt": "LICENSE.txt",
+      "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"

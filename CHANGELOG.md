@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- License TrackBridge under the GNU General Public License, version 3 only (GPL-3.0-only).
+
 ## 1.17.0
 
 - Pause and reopen the Twitch reward from Live while accepted requests, refunds and chat continue processing. A manual pause stays closed until reopened.

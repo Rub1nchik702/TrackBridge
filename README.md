@@ -78,7 +78,7 @@ npm ci
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-[License](LICENSE.txt): personal use and study are allowed; sale and redistribution of modified code or builds need the author's written permission. The TrackBridge name and logo identify official releases. This is source-available, not OSI open source.
+TrackBridge is free software licensed under the GNU General Public License, version 3 only. Copyright © 2026 Rub1nchik. See the [license](LICENSE.txt) and the [TrackBridge trademark notice](TRADEMARKS.md).
 
 TrackBridge controls your Spotify player and grants no music or broadcasting rights. Users must obtain the necessary permissions and follow service terms.
 
